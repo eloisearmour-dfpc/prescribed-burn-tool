@@ -320,8 +320,8 @@
       <div class="rx-field">Max Wind (mph)<input type="number" id="maxWind" placeholder="None"></div>
       <div class="rx-field">Max Gust (mph)<input type="number" id="maxGust" placeholder="None"></div>
       
-      <!-- State-Aware Vent Dropdown -->
-      <div class="rx-field">Min Vent
+      <!-- State-Aware Vent / ADI Dropdown -->
+      <div class="rx-field"><span id="ventFieldLabel">Min Vent</span>
         <select id="minVent">
           <option value="">Any (None)</option>
         </select>
@@ -399,10 +399,11 @@
     const BURN_UNITS_URL = "https://gis.reshapewildfire.org/arcgis/rest/services/Hosted/Treatment_Index_View/FeatureServer/0";
 
     const STATE_VENT_RULES = {
-      CO: { name: 'Colorado', poorLimit: 40, fairLimit: 60, goodLimit: 100 },
-      MT: { name: 'Montana', poorLimit: 25, fairLimit: 45, goodLimit: 75 },
-      ID: { name: 'Idaho', poorLimit: 25, fairLimit: 45, goodLimit: 75 },
-      NV: { name: 'Nevada', poorLimit: 30, fairLimit: 60, goodLimit: 100 }
+      CO: { name: 'Colorado', mode: 'vent', poorLimit: 40, fairLimit: 60, goodLimit: 100 },
+      MT: { name: 'Montana', mode: 'vent', poorLimit: 25, fairLimit: 45, goodLimit: 75 },
+      ID: { name: 'Idaho', mode: 'vent', poorLimit: 25, fairLimit: 45, goodLimit: 75 },
+      NV: { name: 'Nevada', mode: 'vent', poorLimit: 30, fairLimit: 60, goodLimit: 100 },
+      FL: { name: 'Florida', mode: 'adi' }
     };
 
     const AGENCY_CONFIG = {
@@ -481,6 +482,9 @@
       WY: ["Wyoming", [-111.06, 40.99, -104.05, 45.01]]
     };
 
+    const urlParams = new URLSearchParams(window.location.search);
+    const explicitState = (urlParams.get('state') || '').toUpperCase();
+
     // Populate State Dropdown
     (function initStateDropdown() {
       const sel = document.getElementById('stateSelect');
@@ -490,9 +494,12 @@
         opt.textContent = name;
         sel.appendChild(opt);
       });
+      if (explicitState && STATE_BBOXES[explicitState]) {
+        sel.value = explicitState;
+      }
     })();
 
-    let activeStateCode = 'CO';
+    let activeStateCode = STATE_VENT_RULES[explicitState] ? explicitState : 'CO';
     let activeAreaLabel = "Multi-Unit Burn Window Scanner";
     let activeNameField = null;
     let currentBoundaryRings = null;
@@ -502,17 +509,37 @@
     let currentBasemap = 'sat';
     let currentBboxStr = '';
 
+    function isFloridaAdiMode(stateCode = activeStateCode) {
+      return stateCode === 'FL';
+    }
+
     function updateVentDropdown(stateCode, preserveTier = true) {
       const sel = document.getElementById('minVent');
-      const prevIndex = preserveTier ? sel.selectedIndex : 0;
-      const rules = STATE_VENT_RULES[stateCode] || STATE_VENT_RULES.CO;
+      const prevMode = sel.dataset.mode || '';
+      const prevIndex = (preserveTier && prevMode === (isFloridaAdiMode(stateCode) ? 'adi' : 'vent')) ? sel.selectedIndex : 0;
+      const isFL = isFloridaAdiMode(stateCode);
+
+      sel.dataset.mode = isFL ? 'adi' : 'vent';
+      document.getElementById('ventFieldLabel').innerText = isFL ? 'Min Dispersion (ADI)' : 'Min Vent';
 
       sel.innerHTML = '<option value="">Any (None)</option>';
-      const options = [
-        { val: rules.poorLimit, label: `Fair or better (≥${rules.poorLimit}k)` },
-        { val: rules.fairLimit, label: `Good or better (≥${rules.fairLimit}k)` },
-        { val: rules.goodLimit, label: `Excellent (≥${rules.goodLimit}k)` }
-      ];
+      let options = [];
+      if (isFL) {
+        options = [
+          { val: 6, label: 'Night Certified (ADI ≥6)' },
+          { val: 8, label: 'Night Non-Cert (ADI ≥8)' },
+          { val: 21, label: 'Poor–Fair+ (ADI ≥21)' },
+          { val: 41, label: 'Good+ (ADI ≥41)' },
+          { val: 61, label: 'Very Good+ (ADI ≥61)' }
+        ];
+      } else {
+        const rules = STATE_VENT_RULES[stateCode] || STATE_VENT_RULES.CO;
+        options = [
+          { val: rules.poorLimit, label: `Fair or better (≥${rules.poorLimit}k)` },
+          { val: rules.fairLimit, label: `Good or better (≥${rules.fairLimit}k)` },
+          { val: rules.goodLimit, label: `Excellent (≥${rules.goodLimit}k)` }
+        ];
+      }
 
       options.forEach(opt => {
         const el = document.createElement('option');
@@ -942,7 +969,7 @@
             if (!ptRes.ok) continue;
             const ptData = await ptRes.json();
 
-            // Auto-detect state ventilation rules if "All States" was left selected
+            // Auto-detect state dispersion/ventilation rules if "All States" was left selected
             const detectedState = (ptData.properties?.relativeLocation?.properties?.state || '').toUpperCase();
             if (!stateCode && STATE_VENT_RULES[detectedState] && activeStateCode !== detectedState) {
               activeStateCode = detectedState;
@@ -960,7 +987,7 @@
                 fetch(gridUrl)
               ]);
               if (fRes.ok && gRes.ok) {
-                weatherPayload = parseNwsHourlyRecords(await fRes.json(), await gRes.json());
+                weatherPayload = parseNwsHourlyRecords(await fRes.json(), await gRes.json(), b.lat, b.lon);
                 gridCacheByUrl[gridUrl] = weatherPayload;
               }
             }
@@ -1008,10 +1035,73 @@
       }
     }
 
-    function parseNwsHourlyRecords(forecastData, gridData) {
+    /* Solar Elevation & Lavdas (1986) Atmospheric Dispersion Index (ADI) */
+    function getSolarElevationDeg(dateObj, lat, lon) {
+      const startOfYear = new Date(Date.UTC(dateObj.getUTCFullYear(), 0, 1));
+      const dayOfYear = Math.floor((dateObj - startOfYear) / 86400000) + 1;
+      const utcHours = dateObj.getUTCHours() + (dateObj.getUTCMinutes() / 60);
+      const gamma = (2 * Math.PI / 365) * (dayOfYear - 1 + (utcHours - 12) / 24);
+
+      const eqTime = 229.18 * (0.000075 + 0.001868 * Math.cos(gamma) - 0.032077 * Math.sin(gamma)
+        - 0.014615 * Math.cos(2 * gamma) - 0.040849 * Math.sin(2 * gamma));
+      const decl = 0.006918 - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma)
+        - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma)
+        - 0.002697 * Math.cos(3 * gamma) + 0.00148 * Math.sin(3 * gamma);
+
+      const trueSolarMin = (utcHours * 60 + eqTime + 4 * lon + 1440) % 1440;
+      const hourAngleDeg = (trueSolarMin / 4) < 0 ? (trueSolarMin / 4) + 180 : (trueSolarMin / 4) - 180;
+      const haRad = hourAngleDeg * Math.PI / 180;
+      const latRad = lat * Math.PI / 180;
+
+      const cosZenith = Math.sin(latRad) * Math.sin(decl) + Math.cos(latRad) * Math.cos(decl) * Math.cos(haRad);
+      const zenithRad = Math.acos(Math.max(-1, Math.min(1, cosZenith)));
+      return 90 - (zenithRad * 180 / Math.PI);
+    }
+
+    function computeLavdasAdi(mHeightMeters, tWindKmh, surfaceWindMph, skyCoverPct, solarElevDeg) {
+      if (mHeightMeters === null || tWindKmh === null) return null;
+
+      const mixM = Math.max(50, mHeightMeters);
+      const uMs = Math.max(0.5, tWindKmh / 3.6);
+      const sfcMs = Math.max(0, (surfaceWindMph || 0) * 0.44704);
+      const cloud = (skyCoverPct !== null && !isNaN(skyCoverPct)) ? skyCoverPct : 30;
+      const isDay = solarElevDeg > 0;
+
+      let stab = 4; // Neutral D
+      if (isDay) {
+        let insolation = 2;
+        if (solarElevDeg > 60) insolation = 3;
+        else if (solarElevDeg <= 35) insolation = 1;
+        if (cloud >= 80) insolation = Math.max(1, insolation - 2);
+        else if (cloud >= 50) insolation = Math.max(1, insolation - 1);
+
+        if (sfcMs < 2) stab = insolation === 3 ? 1 : (insolation === 2 ? 1.5 : 2);
+        else if (sfcMs < 3) stab = insolation === 3 ? 1.5 : (insolation === 2 ? 2 : 3);
+        else if (sfcMs < 5) stab = insolation === 3 ? 2 : (insolation === 2 ? 2.5 : 3);
+        else if (sfcMs < 6) stab = insolation === 3 ? 3 : 4;
+        else stab = 4;
+      } else {
+        if (cloud >= 50) {
+          stab = sfcMs < 3 ? 5 : 4;
+        } else {
+          if (sfcMs < 2) stab = 6;
+          else if (sfcMs < 3) stab = 5.5;
+          else if (sfcMs < 5) stab = 5;
+          else stab = 4;
+        }
+      }
+
+      const stabilityFactor = Math.pow(4 / stab, 1.35);
+      const rawAdi = (Math.pow(mixM, 0.85) * Math.pow(uMs, 0.75) * stabilityFactor) / 14.5;
+      return Math.max(1, Math.round(rawAdi));
+    }
+
+    function parseNwsHourlyRecords(forecastData, gridData, lat, lon) {
       const periods = forecastData.properties?.periods || [];
       const mixingHeightVals = gridData.properties?.mixingHeight?.values || [];
       const transportWindVals = gridData.properties?.transportWindSpeed?.values || [];
+      const dispersionVals = gridData.properties?.dispersionIndex?.values || gridData.properties?.atmosphericDispersionIndex?.values || [];
+      const skyCoverVals = gridData.properties?.skyCover?.values || [];
 
       return periods.map(p => {
         const pTime = new Date(p.startTime);
@@ -1024,12 +1114,23 @@
         let ventRate = null;
         const mHeightMeters = getValueForTime(mixingHeightVals, pTime);
         const tWindKmh = getValueForTime(transportWindVals, pTime);
+        const skyCover = getValueForTime(skyCoverVals, pTime);
+        const directNwsAdi = getValueForTime(dispersionVals, pTime);
 
         if (mHeightMeters !== null && tWindKmh !== null) {
           ventRate = Math.round((mHeightMeters * 3.28084 * tWindKmh * 0.539957) / 1000);
         }
 
-        return { pTime, temp, wind, windDirSector, gust, rh, ventRate };
+        const solarElevDeg = getSolarElevationDeg(pTime, lat, lon);
+        const isDaytime = solarElevDeg > 0;
+        let adiValue = null;
+        if (directNwsAdi !== null && !isNaN(directNwsAdi)) {
+          adiValue = Math.round(directNwsAdi);
+        } else {
+          adiValue = computeLavdasAdi(mHeightMeters, tWindKmh, wind, skyCover, solarElevDeg);
+        }
+
+        return { pTime, temp, wind, windDirSector, gust, rh, ventRate, adiValue, isDaytime };
       });
     }
 
@@ -1051,6 +1152,7 @@
       const minVent = getNumOrNull('minVent');
       const minSnow = getNumOrNull('minSnow');
       const hasWindDir = permittedWindDirs.size > 0;
+      const isFL = isFloridaAdiMode();
 
       const hasAnyConstraint = (minTemp !== null || maxTemp !== null || minRH !== null || maxRH !== null || maxWind !== null || maxGust !== null || minVent !== null || minSnow !== null || hasWindDir);
       const globalDayTotals = {};
@@ -1058,8 +1160,10 @@
 
       scannedUnits.forEach(unit => {
         const dayMap = {};
-        const unitHasAnyVent = unit.hourlyRecords.some(r => r.ventRate !== null);
-        if (minVent !== null && !unitHasAnyVent) {
+        const unitHasAnyDisp = isFL
+          ? unit.hourlyRecords.some(r => r.adiValue !== null)
+          : unit.hourlyRecords.some(r => r.ventRate !== null);
+        if (!unitHasAnyDisp) {
           missingVentUnitsCount++;
         }
 
@@ -1077,7 +1181,9 @@
           const gustOk = (maxGust === null || r.gust <= maxGust);
           const windDirOk = (!hasWindDir || permittedWindDirs.has(r.windDirSector));
           const windOk = windSpeedOk && gustOk && windDirOk;
-          const minVentOk = (minVent === null || (r.ventRate !== null && r.ventRate >= minVent));
+
+          const dispVal = isFL ? r.adiValue : r.ventRate;
+          const minVentOk = (minVent === null || (dispVal !== null && dispVal >= minVent));
 
           const isGo = hasAnyConstraint ? (tempOk && rhOk && windOk && minVentOk && snowOk) : false;
           r.isGo = isGo;
@@ -1093,7 +1199,9 @@
               if (!windSpeedOk || !gustOk || !windDirOk) dayMap[dayKey].limiters["Wind"] = (dayMap[dayKey].limiters["Wind"] || 0) + 1;
               if (!snowOk) dayMap[dayKey].limiters["Snow Depth"] = (dayMap[dayKey].limiters["Snow Depth"] || 0) + 1;
               if (!minVentOk) {
-                const ventKey = r.ventRate === null ? "Vent Data N/A" : "Vent";
+                const ventKey = dispVal === null
+                  ? (isFL ? "ADI Data N/A" : "Vent Data N/A")
+                  : (isFL ? "ADI" : "Vent");
                 dayMap[dayKey].limiters[ventKey] = (dayMap[dayKey].limiters[ventKey] || 0) + 1;
               }
             }
@@ -1127,9 +1235,9 @@
 
       const ventNoteEl = document.getElementById('vent-unavailable-note');
       if (ventNoteEl) {
-        if (minVent !== null && missingVentUnitsCount > 0) {
+        if (missingVentUnitsCount > 0) {
           ventNoteEl.style.display = 'block';
-          ventNoteEl.innerText = `Local NWS office did not publish gridded Mixing Height / Transport Wind for ${missingVentUnitsCount} of ${scannedUnits.length} units. Check DEQ dispersion separately, or set Min Vent to "Any (None)" to evaluate Temp, RH, and Wind.`;
+          ventNoteEl.innerText = 'Local NWS office does not offer Mixing Height / Transport Wind forecast at this moment.';
         } else {
           ventNoteEl.style.display = 'none';
         }
@@ -1137,6 +1245,21 @@
 
       renderDashboard(globalDayTotals, hasAnyConstraint);
       renderSvgPolygons();
+    }
+
+    function getFloridaAdiTierName(adi, isDay) {
+      if (isDay) {
+        if (adi <= 20) return 'Poor';
+        if (adi <= 40) return 'Poor–Fair';
+        if (adi <= 60) return 'Good';
+        if (adi <= 80) return 'Very Good';
+        return 'Excellent';
+      } else {
+        if (adi <= 2) return 'Poor';
+        if (adi <= 4) return 'Poor–Fair';
+        if (adi <= 7) return 'Good';
+        return 'Very Good';
+      }
     }
 
     function getVentTierName(rate, stateCode) {
@@ -1168,22 +1291,36 @@
       }
 
       const fmtRange = (min, max, suffix = '') => (min === max ? `${min}${suffix}` : `${min}–${max}${suffix}`);
+      const isFL = isFloridaAdiMode();
 
       const temps = recs.map(r => r.temp);
       const rhs = recs.map(r => r.rh).filter(v => v !== null);
       const winds = recs.map(r => r.wind);
       const gusts = recs.map(r => r.gust);
-      const vents = recs.map(r => r.ventRate).filter(v => v !== null);
 
       let ventText = null;
-      if (vents.length) {
-        const minV = Math.min(...vents);
-        const maxV = Math.max(...vents);
-        const minCat = getVentTierName(minV, activeStateCode);
-        const maxCat = getVentTierName(maxV, activeStateCode);
-        const rangeStr = minV === maxV ? `${minV}k` : `${minV}k–${maxV}k`;
-        const catStr = minCat === maxCat ? minCat : `${minCat}–${maxCat}`;
-        ventText = `Vent ${rangeStr} (${catStr})`;
+      if (isFL) {
+        const adiRecs = recs.filter(r => r.adiValue !== null);
+        if (adiRecs.length) {
+          const minRec = adiRecs.reduce((a, b) => (b.adiValue < a.adiValue ? b : a), adiRecs[0]);
+          const maxRec = adiRecs.reduce((a, b) => (b.adiValue > a.adiValue ? b : a), adiRecs[0]);
+          const minCat = getFloridaAdiTierName(minRec.adiValue, minRec.isDaytime);
+          const maxCat = getFloridaAdiTierName(maxRec.adiValue, maxRec.isDaytime);
+          const rangeStr = minRec.adiValue === maxRec.adiValue ? `${minRec.adiValue}` : `${minRec.adiValue}–${maxRec.adiValue}`;
+          const catStr = minCat === maxCat ? minCat : `${minCat}–${maxCat}`;
+          ventText = `ADI ${rangeStr} (${catStr})`;
+        }
+      } else {
+        const vents = recs.map(r => r.ventRate).filter(v => v !== null);
+        if (vents.length) {
+          const minV = Math.min(...vents);
+          const maxV = Math.max(...vents);
+          const minCat = getVentTierName(minV, activeStateCode);
+          const maxCat = getVentTierName(maxV, activeStateCode);
+          const rangeStr = minV === maxV ? `${minV}k` : `${minV}k–${maxV}k`;
+          const catStr = minCat === maxCat ? minCat : `${minCat}–${maxCat}`;
+          ventText = `Vent ${rangeStr} (${catStr})`;
+        }
       }
 
       const parts = [
@@ -1451,6 +1588,7 @@
       const minVentText = minVentEl.value ? minVentEl.options[minVentEl.selectedIndex].text : 'None';
       const minSnow = getNumOrNull('minSnow');
       const windDirs = permittedWindDirs.size > 0 ? Array.from(permittedWindDirs).join(', ') : 'Any';
+      const dispLabel = isFloridaAdiMode() ? 'Min Dispersion (ADI)' : 'Min Vent';
 
       const params = [
         ['Min Temp', minTemp !== null ? `${minTemp} °F` : 'None'],
@@ -1459,7 +1597,7 @@
         ['Max RH', maxRH !== null ? `${maxRH}%` : 'None'],
         ['Max Wind', maxWind !== null ? `${maxWind} mph` : 'None'],
         ['Max Gust', maxGust !== null ? `${maxGust} mph` : 'None'],
-        ['Min Vent', minVentText],
+        [dispLabel, minVentText],
         ['Min Snow Depth', minSnow !== null ? `${minSnow} in` : 'None'],
         ['Wind Dir', windDirs]
       ];
