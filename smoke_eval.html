@@ -591,6 +591,9 @@
     document.getElementById('coordInput').addEventListener('input', () => {
       currentRings = null;
       isUploadedUnit = false;
+      cleanUnitId = '';
+      activeUnitLabel = 'Custom Coordinates';
+      document.getElementById('unit-title').innerText = activeUnitLabel;
     });
 
     function handleBurnTypeChange() {
@@ -635,6 +638,29 @@
         });
       });
       return count > 0 ? { lat: sumLat / count, lon: sumLon / count } : null;
+    }
+
+    function calculateRingsAcres(rings) {
+      if (!rings || !rings.length || !rings[0] || rings[0].length < 3) return null;
+      const ring = rings[0];
+      let sumLat = 0;
+      ring.forEach(pt => { sumLat += normalizePoint(pt[0], pt[1]).lat; });
+      const refLatRad = (sumLat / ring.length) * Math.PI / 180;
+      const metersPerDegLat = 111132.92;
+      const metersPerDegLon = 111412.84 * Math.cos(refLatRad);
+
+      let areaSqM = 0;
+      for (let i = 0; i < ring.length; i++) {
+        const p1 = normalizePoint(ring[i][0], ring[i][1]);
+        const p2 = normalizePoint(ring[(i + 1) % ring.length][0], ring[(i + 1) % ring.length][1]);
+        const x1 = p1.lon * metersPerDegLon;
+        const y1 = p1.lat * metersPerDegLat;
+        const x2 = p2.lon * metersPerDegLon;
+        const y2 = p2.lat * metersPerDegLat;
+        areaSqM += (x1 * y2 - x2 * y1);
+      }
+      const acres = Math.abs(areaSqM / 2) / 4046.8564224;
+      return acres > 0.5 ? Math.max(1, Math.round(acres)) : null;
     }
 
     function parseSmartCoordinates(rawText) {
@@ -820,8 +846,13 @@
           if (rings && rings.length > 0) {
             currentRings = rings;
             isUploadedUnit = true;
+            cleanUnitId = '';
             activeUnitLabel = `${name} (Custom Upload)`;
             document.getElementById('unit-title').innerText = activeUnitLabel;
+            if (document.getElementById('burnType').value === 'broadcast') {
+              const estAcres = calculateRingsAcres(currentRings);
+              if (estAcres) document.getElementById('unitSize').value = estAcres;
+            }
             const centroid = calculateRingsCentroid(currentRings);
             if (centroid) {
               document.getElementById('coordInput').value = `${centroid.lat.toFixed(4)}, ${centroid.lon.toFixed(4)}`;
@@ -862,17 +893,23 @@
       if (!data.features || data.features.length === 0) throw new Error(`Unit ID ${id} not found.`);
       const feat = data.features[0];
       const attrs = feat.attributes || {};
-      const fName = sanitizeUnitName(attrs.Name || attrs.name || attrs.NAME || attrs.unit_name || attrs.UnitName || attrs.UNIT_NAME);
-      if (fName) {
-        activeUnitLabel = fName;
-        document.getElementById('unit-title').innerText = activeUnitLabel;
-      }
-      const acres = attrs.GIS_ACRES || attrs.TREATMENT_ACRES || attrs.acres || attrs.ACRES;
-      if (acres && !isNaN(parseFloat(acres)) && document.getElementById('burnType').value === 'broadcast') {
-        document.getElementById('unitSize').value = Math.max(1, Math.round(parseFloat(acres)));
-      }
+      const fName = sanitizeUnitName(attrs.Name || attrs.name || attrs.NAME || attrs.unit_name || attrs.UnitName || attrs.UNIT_NAME || attrs.unit || attrs.Unit);
+      activeUnitLabel = fName || `Unit #${id}`;
+      document.getElementById('unit-title').innerText = activeUnitLabel;
+
       const geom = feat.geometry;
-      currentRings = geom.rings || null;
+      if (geom.rings) currentRings = geom.rings;
+
+      const acres = attrs.GIS_ACRES || attrs.TREATMENT_ACRES || attrs.acres || attrs.ACRES;
+      if (document.getElementById('burnType').value === 'broadcast') {
+        if (acres && !isNaN(parseFloat(acres)) && parseFloat(acres) > 0) {
+          document.getElementById('unitSize').value = Math.max(1, Math.round(parseFloat(acres)));
+        } else if (currentRings) {
+          const estAcres = calculateRingsAcres(currentRings);
+          if (estAcres) document.getElementById('unitSize').value = estAcres;
+        }
+      }
+
       if (geom.rings) return calculateRingsCentroid(geom.rings);
       if (geom.x !== undefined && geom.y !== undefined) return normalizePoint(geom.x, geom.y);
       throw new Error("No usable geometry found in unit record.");
@@ -923,16 +960,16 @@
 
       try {
         let coords = null;
-        if (currentRings && currentRings.length > 0) {
-          coords = calculateRingsCentroid(currentRings);
-        }
-        if (!coords && cleanUnitId && !isUploadedUnit) {
+        if (cleanUnitId && !isUploadedUnit) {
           statusEl.innerText = "Locating unit boundary...";
           try {
             coords = await fetchUnitById(cleanUnitId);
           } catch (err) {
             console.warn("ArcGIS lookup fallback:", err);
           }
+        }
+        if (!coords && currentRings && currentRings.length > 0) {
+          coords = calculateRingsCentroid(currentRings);
         }
         if (!coords) {
           coords = parseSmartCoordinates(document.getElementById('coordInput').value);
@@ -1337,14 +1374,22 @@
         const geom = feat.geometry || feat.rings || feat.geojson || payload.rings || payload.geojson;
         const attrs = feat.attributes || feat.properties || payload.attributes || {};
 
-        const pName = sanitizeUnitName(attrs.Name || attrs.name || attrs.NAME || attrs.unit_name || attrs.UnitName || attrs.UNIT_NAME || payload.unit || payload.name);
+        const pId = attrs.OBJECTID || attrs.objectid || attrs.id || payload.id || payload.OBJECTID;
+        cleanUnitId = pId ? String(pId).replace(/[^0-9]/g, '') : '';
+
+        const pName = sanitizeUnitName(attrs.Name || attrs.name || attrs.NAME || attrs.unit_name || attrs.UnitName || attrs.UNIT_NAME || attrs.unit || attrs.Unit || payload.unit || payload.name);
         if (pName) {
           activeUnitLabel = pName;
-          document.getElementById('unit-title').innerText = activeUnitLabel;
+        } else if (cleanUnitId) {
+          activeUnitLabel = `Unit #${cleanUnitId}`;
+        } else {
+          activeUnitLabel = 'Selected Unit';
         }
+        document.getElementById('unit-title').innerText = activeUnitLabel;
 
         const pAcres = attrs.GIS_ACRES || attrs.TREATMENT_ACRES || attrs.acres || attrs.ACRES || payload.acres;
-        if (pAcres && !isNaN(parseFloat(pAcres)) && document.getElementById('burnType').value === 'broadcast') {
+        const hasValidAcres = pAcres && !isNaN(parseFloat(pAcres)) && parseFloat(pAcres) > 0;
+        if (hasValidAcres && document.getElementById('burnType').value === 'broadcast') {
           document.getElementById('unitSize').value = Math.max(1, Math.round(parseFloat(pAcres)));
         }
 
@@ -1359,6 +1404,10 @@
         if (foundRings && foundRings.length > 0) {
           isUploadedUnit = false;
           currentRings = foundRings;
+          if (!hasValidAcres && document.getElementById('burnType').value === 'broadcast') {
+            const estAcres = calculateRingsAcres(currentRings);
+            if (estAcres) document.getElementById('unitSize').value = estAcres;
+          }
           const centroid = calculateRingsCentroid(currentRings);
           if (centroid) {
             document.getElementById('coordInput').value = `${centroid.lat.toFixed(4)}, ${centroid.lon.toFixed(4)}`;
@@ -1370,14 +1419,10 @@
           isUploadedUnit = false;
           document.getElementById('coordInput').value = `${pt.lat.toFixed(4)}, ${pt.lon.toFixed(4)}`;
           runSmokeModel();
-        } else {
-          const pId = attrs.OBJECTID || attrs.objectid || attrs.id || payload.id || payload.OBJECTID;
-          if (pId) {
-            cleanUnitId = String(pId).replace(/[^0-9]/g, '');
-            currentRings = null;
-            isUploadedUnit = false;
-            runSmokeModel();
-          }
+        } else if (cleanUnitId) {
+          currentRings = null;
+          isUploadedUnit = false;
+          runSmokeModel();
         }
       } catch (e) {
         console.warn("Could not process incoming map message:", e);
