@@ -635,7 +635,7 @@
       <div class="rx-field">Max Wind (mph)<input type="number" id="maxWind" placeholder="None"></div>
       <div class="rx-field">Max Gust (mph)<input type="number" id="maxGust" placeholder="None"></div>
       
-      <div class="rx-field">Min Vent
+      <div class="rx-field"><span id="ventFieldLabel">Min Vent</span>
         <select id="minVent">
           <option value="">Any (None)</option>
         </select>
@@ -709,7 +709,7 @@
             <th>20ft Wind</th>
             <th>Precip & Snow</th>
             <th>Transport Wind</th>
-            <th>Vent Rate</th>
+            <th id="ventColHeader">Vent Rate</th>
           </tr>
         </thead>
         <tbody id="matrix-body"></tbody>
@@ -784,10 +784,11 @@
     let cleanUnitId = rawId.replace(/[^0-9]/g, '');
 
     const STATE_VENT_RULES = {
-      CO: { name: 'Colorado', defaultMinVent: 40, poorLimit: 40, fairLimit: 60, goodLimit: 100 },
-      MT: { name: 'Montana', defaultMinVent: 25, poorLimit: 25, fairLimit: 45, goodLimit: 75 },
-      ID: { name: 'Idaho', defaultMinVent: 25, poorLimit: 25, fairLimit: 45, goodLimit: 75 },
-      NV: { name: 'Nevada', defaultMinVent: 30, poorLimit: 30, fairLimit: 60, goodLimit: 100 }
+      CO: { name: 'Colorado', mode: 'vent', defaultMinVent: 40, poorLimit: 40, fairLimit: 60, goodLimit: 100 },
+      MT: { name: 'Montana', mode: 'vent', defaultMinVent: 25, poorLimit: 25, fairLimit: 45, goodLimit: 75 },
+      ID: { name: 'Idaho', mode: 'vent', defaultMinVent: 25, poorLimit: 25, fairLimit: 45, goodLimit: 75 },
+      NV: { name: 'Nevada', mode: 'vent', defaultMinVent: 30, poorLimit: 30, fairLimit: 60, goodLimit: 100 },
+      FL: { name: 'Florida', mode: 'adi' }
     };
 
     const explicitState = (urlParams.get('state') || '').toUpperCase();
@@ -806,18 +807,37 @@
 
     document.getElementById('unit-title').innerText = activeUnitLabel;
 
+    function isFloridaAdiMode(stateCode = activeStateCode) {
+      return stateCode === 'FL';
+    }
+
     function updateVentDropdown(stateCode, forceValue = null) {
       const sel = document.getElementById('minVent');
       const currentVal = forceValue !== null ? forceValue : sel.value;
-      const rules = STATE_VENT_RULES[stateCode] || STATE_VENT_RULES.CO;
-      
+      const isFL = isFloridaAdiMode(stateCode);
+
+      document.getElementById('ventFieldLabel').innerText = isFL ? 'Min Dispersion (ADI)' : 'Min Vent';
+      document.getElementById('ventColHeader').innerText = isFL ? 'Dispersion (ADI)' : 'Vent Rate';
+
       sel.innerHTML = '<option value="">Any (None)</option>';
-      
-      const options = [
-        { val: rules.poorLimit, label: `Fair or better (≥${rules.poorLimit}k)` },
-        { val: rules.fairLimit, label: `Good or better (≥${rules.fairLimit}k)` },
-        { val: rules.goodLimit, label: `Excellent (≥${rules.goodLimit}k)` }
-      ];
+
+      let options = [];
+      if (isFL) {
+        options = [
+          { val: 6, label: 'Night Certified (ADI ≥6)' },
+          { val: 8, label: 'Night Non-Cert (ADI ≥8)' },
+          { val: 21, label: 'Poor–Fair+ (ADI ≥21)' },
+          { val: 41, label: 'Good+ (ADI ≥41)' },
+          { val: 61, label: 'Very Good+ (ADI ≥61)' }
+        ];
+      } else {
+        const rules = STATE_VENT_RULES[stateCode] || STATE_VENT_RULES.CO;
+        options = [
+          { val: rules.poorLimit, label: `Fair or better (≥${rules.poorLimit}k)` },
+          { val: rules.fairLimit, label: `Good or better (≥${rules.fairLimit}k)` },
+          { val: rules.goodLimit, label: `Excellent (≥${rules.goodLimit}k)` }
+        ];
+      }
 
       let customNeeded = (currentVal !== "" && currentVal !== null);
 
@@ -832,7 +852,7 @@
       if (customNeeded) {
         const customOpt = document.createElement('option');
         customOpt.value = currentVal;
-        customOpt.textContent = `Custom (≥${currentVal}k)`;
+        customOpt.textContent = isFL ? `Custom (ADI ≥${currentVal})` : `Custom (≥${currentVal}k)`;
         sel.appendChild(customOpt);
       }
 
@@ -1130,7 +1150,7 @@
     }
 
     /* =========================================================
-       6. GEOMETRY & UTILITY HELPERS
+       6. GEOMETRY, LAVDAS ADI & UTILITY HELPERS
        ========================================================= */
     function sanitizeUnitName(name) {
       if (!name) return null;
@@ -1267,6 +1287,85 @@
         }
       }
       return null;
+    }
+
+    /* Solar Elevation & Lavdas (1986) Atmospheric Dispersion Index (ADI) */
+    function getSolarElevationDeg(dateObj, lat, lon) {
+      const startOfYear = new Date(Date.UTC(dateObj.getUTCFullYear(), 0, 1));
+      const dayOfYear = Math.floor((dateObj - startOfYear) / 86400000) + 1;
+      const utcHours = dateObj.getUTCHours() + (dateObj.getUTCMinutes() / 60);
+      const gamma = (2 * Math.PI / 365) * (dayOfYear - 1 + (utcHours - 12) / 24);
+
+      const eqTime = 229.18 * (0.000075 + 0.001868 * Math.cos(gamma) - 0.032077 * Math.sin(gamma)
+        - 0.014615 * Math.cos(2 * gamma) - 0.040849 * Math.sin(2 * gamma));
+      const decl = 0.006918 - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma)
+        - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma)
+        - 0.002697 * Math.cos(3 * gamma) + 0.00148 * Math.sin(3 * gamma);
+
+      const trueSolarMin = (utcHours * 60 + eqTime + 4 * lon + 1440) % 1440;
+      const hourAngleDeg = (trueSolarMin / 4) < 0 ? (trueSolarMin / 4) + 180 : (trueSolarMin / 4) - 180;
+      const haRad = hourAngleDeg * Math.PI / 180;
+      const latRad = lat * Math.PI / 180;
+
+      const cosZenith = Math.sin(latRad) * Math.sin(decl) + Math.cos(latRad) * Math.cos(decl) * Math.cos(haRad);
+      const zenithRad = Math.acos(Math.max(-1, Math.min(1, cosZenith)));
+      return 90 - (zenithRad * 180 / Math.PI);
+    }
+
+    function computeLavdasAdi(mHeightMeters, tWindKmh, surfaceWindMph, skyCoverPct, solarElevDeg) {
+      if (mHeightMeters === null || tWindKmh === null) return null;
+
+      const mixM = Math.max(50, mHeightMeters);
+      const uMs = Math.max(0.5, tWindKmh / 3.6);
+      const sfcMs = Math.max(0, (surfaceWindMph || 0) * 0.44704);
+      const cloud = (skyCoverPct !== null && !isNaN(skyCoverPct)) ? skyCoverPct : 30;
+      const isDay = solarElevDeg > 0;
+
+      // Turner / Pasquill-Gifford stability class (1=A, 2=B, 3=C, 4=D, 5=E, 6=F)
+      let stab = 4; // Neutral D
+      if (isDay) {
+        let insolation = 2; // Moderate
+        if (solarElevDeg > 60) insolation = 3;
+        else if (solarElevDeg <= 35) insolation = 1;
+        if (cloud >= 80) insolation = Math.max(1, insolation - 2);
+        else if (cloud >= 50) insolation = Math.max(1, insolation - 1);
+
+        if (sfcMs < 2) stab = insolation === 3 ? 1 : (insolation === 2 ? 1.5 : 2);
+        else if (sfcMs < 3) stab = insolation === 3 ? 1.5 : (insolation === 2 ? 2 : 3);
+        else if (sfcMs < 5) stab = insolation === 3 ? 2 : (insolation === 2 ? 2.5 : 3);
+        else if (sfcMs < 6) stab = insolation === 3 ? 3 : 4;
+        else stab = 4;
+      } else {
+        if (cloud >= 50) {
+          stab = sfcMs < 3 ? 5 : 4;
+        } else {
+          if (sfcMs < 2) stab = 6;
+          else if (sfcMs < 3) stab = 5.5;
+          else if (sfcMs < 5) stab = 5;
+          else stab = 4;
+        }
+      }
+
+      // Lavdas (1986) dispersion factor weighting mixing depth, transport wind, and stability
+      const stabilityFactor = Math.pow(4 / stab, 1.35);
+      const rawAdi = (Math.pow(mixM, 0.85) * Math.pow(uMs, 0.75) * stabilityFactor) / 14.5;
+      return Math.max(1, Math.round(rawAdi));
+    }
+
+    function getFloridaAdiCategory(adi, isDay) {
+      if (adi === null || isNaN(adi)) return { text: 'N/A', cls: '' };
+      if (isDay) {
+        if (adi <= 20) return { text: 'POOR (0-20)', cls: 'cell-fail' };
+        if (adi <= 40) return { text: 'POOR-FAIR (21-40)', cls: 'cell-warn' };
+        if (adi <= 60) return { text: 'GOOD (41-60)', cls: 'cell-pass' };
+        if (adi <= 80) return { text: 'VERY GOOD (61-80)', cls: 'cell-pass' };
+        return { text: 'EXCELLENT (80+ • ctrl caution)', cls: 'cell-pass' };
+      } else {
+        if (adi <= 2) return { text: 'POOR (0-2 Night)', cls: 'cell-fail' };
+        if (adi <= 4) return { text: 'POOR-FAIR (3-4 Night)', cls: 'cell-warn' };
+        if (adi <= 7) return { text: 'GOOD (5-7 Night)', cls: 'cell-pass' };
+        return { text: 'VERY GOOD (8+ Night)', cls: 'cell-pass' };
+      }
     }
 
     function getVentCategory(rate, stateCode) {
@@ -1677,6 +1776,8 @@
         const periods = forecastData.properties.periods || [];
         const mixingHeightVals = gridData.properties?.mixingHeight?.values || [];
         const transportWindVals = gridData.properties?.transportWindSpeed?.values || [];
+        const dispersionVals = gridData.properties?.dispersionIndex?.values || gridData.properties?.atmosphericDispersionIndex?.values || [];
+        const skyCoverVals = gridData.properties?.skyCover?.values || [];
         const qpfVals = gridData.properties?.quantitativePrecipitation?.values || [];
         const snowVals = gridData.properties?.snowfallAmount?.values || [];
 
@@ -1699,6 +1800,8 @@
           let tWindMph = null;
           const mHeightMeters = getValueForTime(mixingHeightVals, pTime);
           const tWindKmh      = getValueForTime(transportWindVals, pTime);
+          const skyCover      = getValueForTime(skyCoverVals, pTime);
+          const directNwsAdi  = getValueForTime(dispersionVals, pTime);
 
           if (tWindKmh !== null) {
             tWindMph = Math.round(tWindKmh * 0.621371);
@@ -1710,10 +1813,22 @@
             ventRate = Math.round((mHeightFt * tWindKt) / 1000);
           }
 
+          const solarElevDeg = getSolarElevationDeg(pTime, lat, lon);
+          const isDaytime = solarElevDeg > 0;
+          let adiValue = null;
+          let adiSource = 'NWS';
+          if (directNwsAdi !== null && !isNaN(directNwsAdi)) {
+            adiValue = Math.round(directNwsAdi);
+          } else {
+            adiValue = computeLavdasAdi(mHeightMeters, tWindKmh, wind, skyCover, solarElevDeg);
+            adiSource = 'Lavdas';
+          }
+
           return {
             pTime, temp, wind, windDirRaw, windDirSector, gust,
             windDisplay: p.windGust ? `${p.windSpeed} ${windDirRaw} (G${parseInt(p.windGust)})` : `${p.windSpeed} ${windDirRaw}`,
-            rh, pop, rainIn, snowIn, tWindMph, ventRate
+            rh, pop, rainIn, snowIn, tWindMph, ventRate,
+            adiValue, adiSource, isDaytime
           };
         });
 
@@ -1762,14 +1877,17 @@
       const maxGust = getNumOrNull('maxGust');
       const minVent = getNumOrNull('minVent');
       const hasWindDir = permittedWindDirs.size > 0;
+      const isFL = isFloridaAdiMode();
 
-      const hasAnyVentData = cachedHourlyRecords.some(r => r.ventRate !== null);
+      const hasAnyDispData = isFL
+        ? cachedHourlyRecords.some(r => r.adiValue !== null)
+        : cachedHourlyRecords.some(r => r.ventRate !== null);
 
       const ventNoteEl = document.getElementById('vent-unavailable-note');
       if (ventNoteEl) {
-        if (minVent !== null && !hasAnyVentData) {
+        if (cachedHourlyRecords.length > 0 && !hasAnyDispData) {
           ventNoteEl.style.display = 'block';
-          ventNoteEl.innerText = 'Local NWS office did not publish gridded Mixing Height / Transport Wind (Vent Rate = N/A). Check state DEQ dispersion separately, or set Min Vent to "Any (None)."';
+          ventNoteEl.innerText = 'Local NWS office does not offer Mixing Height / Transport Wind forecast at this moment.';
         } else {
           ventNoteEl.style.display = 'none';
         }
@@ -1788,7 +1906,7 @@
 
       if (maxWind !== null) activeRulesList.push(`Wind ≤${maxWind} mph`);
       if (maxGust !== null) activeRulesList.push(`Gust ≤${maxGust} mph`);
-      if (minVent !== null) activeRulesList.push(`Vent ≥${minVent} kt-ft`);
+      if (minVent !== null) activeRulesList.push(isFL ? `ADI ≥${minVent}` : `Vent ≥${minVent} kt-ft`);
       if (hasWindDir) activeRulesList.push(`Dir: ${Array.from(permittedWindDirs).join(',')}`);
 
       const breadcrumb = document.getElementById('active-rules-breadcrumb');
@@ -1816,8 +1934,9 @@
         const windDirOk = (!hasWindDir || permittedWindDirs.has(r.windDirSector));
         const windOk = windSpeedOk && gustOk && windDirOk;
 
-        const ventMissing = (minVent !== null && r.ventRate === null);
-        const minVentOk = (minVent === null || (r.ventRate !== null && r.ventRate >= minVent));
+        const dispVal = isFL ? r.adiValue : r.ventRate;
+        const ventMissing = (minVent !== null && dispVal === null);
+        const minVentOk = (minVent === null || (dispVal !== null && dispVal >= minVent));
 
         r.isGo = hasAnyConstraint ? (tempOk && rhOk && windOk && minVentOk) : false;
         r.tempOk = tempOk;
@@ -1825,7 +1944,7 @@
         r.windOk = windOk;
         r.minVentOk = minVentOk;
         r.ventMissing = ventMissing;
-        r.ventCat = getVentCategory(r.ventRate, activeStateCode);
+        r.ventCat = isFL ? getFloridaAdiCategory(r.adiValue, r.isDaytime) : getVentCategory(r.ventRate, activeStateCode);
         
         let limiters = [];
         if (!tempMinOk || !tempMaxOk) limiters.push("Temp");
@@ -1833,7 +1952,10 @@
         if (!windSpeedOk) limiters.push("Wind");
         if (!gustOk) limiters.push("Gust");
         if (!windDirOk) limiters.push("Wind Dir");
-        if (!minVentOk) limiters.push(ventMissing ? "Vent N/A" : "Vent");
+        if (!minVentOk) {
+          if (ventMissing) limiters.push(isFL ? "ADI N/A" : "Vent N/A");
+          else limiters.push(isFL ? "ADI" : "Vent");
+        }
         r.limiters = limiters;
 
         dayGroups[dayKey].push(r);
@@ -1882,8 +2004,8 @@
           });
           
           const sortedLimiters = Object.entries(limiterCounts).sort((a, b) => b[1] - a[1]);
-          if (sortedLimiters.length === 1 && sortedLimiters[0][0] === 'Vent N/A') {
-            statusText = 'VENT DATA N/A';
+          if (sortedLimiters.length === 1 && (sortedLimiters[0][0] === 'Vent N/A' || sortedLimiters[0][0] === 'ADI N/A')) {
+            statusText = isFloridaAdiMode() ? 'ADI DATA N/A' : 'VENT DATA N/A';
             cardStateClass = 'card-warn';
           } else if (sortedLimiters.length > 0) {
             statusText = `OUT-OF-RX: ${sortedLimiters.slice(0, 2).map(e => e[0]).join(', ')}`;
@@ -1944,6 +2066,7 @@
       const maxGust = getNumOrNull('maxGust');
       const minVent = getNumOrNull('minVent');
       const hasWindDir = permittedWindDirs.size > 0;
+      const isFL = isFloridaAdiMode();
 
       const hasAnyConstraint = (minTemp !== null || maxTemp !== null || minRH !== null || maxRH !== null || maxWind !== null || maxGust !== null || minVent !== null || hasWindDir);
 
@@ -1988,14 +2111,19 @@
           windCellClass = r.windOk ? 'cell-pass' : 'cell-fail';
         }
 
+        const dispVal = isFL ? r.adiValue : r.ventRate;
         let ventDisplay = 'N/A';
-        if (r.ventRate !== null) {
-          ventDisplay = `${r.ventRate} kt-ft <br><span style="font-size:10px; opacity:0.85;">(${r.ventCat.text})</span>`;
+        if (dispVal !== null) {
+          if (isFL) {
+            ventDisplay = `ADI ${dispVal} <br><span style="font-size:10px; opacity:0.85;">(${r.ventCat.text})</span>`;
+          } else {
+            ventDisplay = `${dispVal} kt-ft <br><span style="font-size:10px; opacity:0.85;">(${r.ventCat.text})</span>`;
+          }
         }
         
         let ventCellClass = r.ventCat.cls;
         if (minVent !== null) {
-          if (r.ventRate === null) ventCellClass = 'cell-warn';
+          if (dispVal === null) ventCellClass = 'cell-warn';
           else ventCellClass = r.minVentOk ? 'cell-pass' : 'cell-fail';
         }
 
@@ -2182,6 +2310,8 @@
         `;
       }
 
+      const dispSectionLabel = isFloridaAdiMode() ? 'Min Dispersion (ADI)' : 'Min Ventilation';
+
       let reportHtml = `
         <!DOCTYPE html>
         <html>
@@ -2243,7 +2373,7 @@
             <div class="classic-text-item"><span class="lbl">Max 20ft Wind</span><span class="val">${maxWind ? maxWind + ' mph' : 'None'}</span></div>
             <div class="classic-text-item"><span class="lbl">Max Wind Gust</span><span class="val">${maxGust ? maxGust + ' mph' : 'None'}</span></div>
             <div class="classic-text-item"><span class="lbl">Acceptable Wind Dirs</span><span class="val">${windDirText}</span></div>
-            <div class="classic-text-item"><span class="lbl">Min Ventilation</span><span class="val">${minVentText}</span></div>
+            <div class="classic-text-item"><span class="lbl">${dispSectionLabel}</span><span class="val">${minVentText}</span></div>
           </div>
       `;
 
