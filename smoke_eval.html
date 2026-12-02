@@ -466,7 +466,7 @@
         <div class="val" id="val-mix-height">--</div>
       </div>
       <div class="data-item">
-        <div class="label" id="lbl-vent-index">Ventilation Index</div>
+        <div class="label">Ventilation Index</div>
         <div class="val" id="val-vent-index">--</div>
       </div>
       <div class="data-item">
@@ -521,14 +521,13 @@
 
   <script>
     /* =========================================================
-       1. STATE VENTILATION / ADI THRESHOLDS & INITIALIZATION
+       1. STATE VENTILATION THRESHOLDS & INITIALIZATION
        ========================================================= */
     const STATE_VENT_RULES = {
-      CO: { name: 'Colorado', mode: 'vent', poorLimit: 40, fairLimit: 60, goodLimit: 100 },
-      MT: { name: 'Montana', mode: 'vent', poorLimit: 25, fairLimit: 45, goodLimit: 75 },
-      ID: { name: 'Idaho', mode: 'vent', poorLimit: 25, fairLimit: 45, goodLimit: 75 },
-      NV: { name: 'Nevada', mode: 'vent', poorLimit: 30, fairLimit: 60, goodLimit: 100 },
-      FL: { name: 'Florida', mode: 'adi' }
+      CO: { name: 'Colorado', poorLimit: 40, fairLimit: 60, goodLimit: 100 },
+      MT: { name: 'Montana', poorLimit: 25, fairLimit: 45, goodLimit: 75 },
+      ID: { name: 'Idaho', poorLimit: 25, fairLimit: 45, goodLimit: 75 },
+      NV: { name: 'Nevada', poorLimit: 30, fairLimit: 60, goodLimit: 100 }
     };
 
     const FEATURE_SERVICE_URL = "https://gis.reshapewildfire.org/arcgis/rest/services/Hosted/Treatment_Index_View/FeatureServer/0/query";
@@ -552,10 +551,6 @@
     let currentBboxStr = '';
     let lastModelResult = null;
 
-    function isFloridaAdiMode(stateCode = activeStateCode) {
-      return stateCode === 'FL';
-    }
-
     document.getElementById('unit-title').innerText = activeUnitLabel;
     if (rawAcres && !isNaN(parseFloat(rawAcres))) {
       document.getElementById('unitSize').value = Math.max(1, Math.round(parseFloat(rawAcres)));
@@ -568,7 +563,7 @@
       const yyyy = now.getFullYear();
       const mm = String(now.getMonth() + 1).padStart(2, '0');
       const dd = String(now.getDate()).padStart(2, '0');
-      document.getElementById('ignitionDate').value = `${yyyy}-${mm}-${dd}`;
+      document.getElementById('ignitionDate').value = `yyyy-{mm}-${dd}`;
     })();
 
     if (urlParams.get('coords')) {
@@ -591,9 +586,6 @@
     document.getElementById('coordInput').addEventListener('input', () => {
       currentRings = null;
       isUploadedUnit = false;
-      cleanUnitId = '';
-      activeUnitLabel = 'Custom Coordinates';
-      document.getElementById('unit-title').innerText = activeUnitLabel;
     });
 
     function handleBurnTypeChange() {
@@ -609,7 +601,7 @@
     }
 
     /* =========================================================
-       2. GEOMETRY, LAVDAS ADI, COMPASS & PARSING HELPERS
+       2. GEOMETRY, COMPASS & PARSING HELPERS
        ========================================================= */
     function sanitizeUnitName(name) {
       if (!name) return null;
@@ -638,29 +630,6 @@
         });
       });
       return count > 0 ? { lat: sumLat / count, lon: sumLon / count } : null;
-    }
-
-    function calculateRingsAcres(rings) {
-      if (!rings || !rings.length || !rings[0] || rings[0].length < 3) return null;
-      const ring = rings[0];
-      let sumLat = 0;
-      ring.forEach(pt => { sumLat += normalizePoint(pt[0], pt[1]).lat; });
-      const refLatRad = (sumLat / ring.length) * Math.PI / 180;
-      const metersPerDegLat = 111132.92;
-      const metersPerDegLon = 111412.84 * Math.cos(refLatRad);
-
-      let areaSqM = 0;
-      for (let i = 0; i < ring.length; i++) {
-        const p1 = normalizePoint(ring[i][0], ring[i][1]);
-        const p2 = normalizePoint(ring[(i + 1) % ring.length][0], ring[(i + 1) % ring.length][1]);
-        const x1 = p1.lon * metersPerDegLon;
-        const y1 = p1.lat * metersPerDegLat;
-        const x2 = p2.lon * metersPerDegLon;
-        const y2 = p2.lat * metersPerDegLat;
-        areaSqM += (x1 * y2 - x2 * y1);
-      }
-      const acres = Math.abs(areaSqM / 2) / 4046.8564224;
-      return acres > 0.5 ? Math.max(1, Math.round(acres)) : null;
     }
 
     function parseSmartCoordinates(rawText) {
@@ -739,82 +708,6 @@
       return null;
     }
 
-    /* Solar Elevation & Lavdas (1986) Atmospheric Dispersion Index (ADI) */
-    function getSolarElevationDeg(dateObj, lat, lon) {
-      const startOfYear = new Date(Date.UTC(dateObj.getUTCFullYear(), 0, 1));
-      const dayOfYear = Math.floor((dateObj - startOfYear) / 86400000) + 1;
-      const utcHours = dateObj.getUTCHours() + (dateObj.getUTCMinutes() / 60);
-      const gamma = (2 * Math.PI / 365) * (dayOfYear - 1 + (utcHours - 12) / 24);
-
-      const eqTime = 229.18 * (0.000075 + 0.001868 * Math.cos(gamma) - 0.032077 * Math.sin(gamma)
-        - 0.014615 * Math.cos(2 * gamma) - 0.040849 * Math.sin(2 * gamma));
-      const decl = 0.006918 - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma)
-        - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma)
-        - 0.002697 * Math.cos(3 * gamma) + 0.00148 * Math.sin(3 * gamma);
-
-      const trueSolarMin = (utcHours * 60 + eqTime + 4 * lon + 1440) % 1440;
-      const hourAngleDeg = (trueSolarMin / 4) < 0 ? (trueSolarMin / 4) + 180 : (trueSolarMin / 4) - 180;
-      const haRad = hourAngleDeg * Math.PI / 180;
-      const latRad = lat * Math.PI / 180;
-
-      const cosZenith = Math.sin(latRad) * Math.sin(decl) + Math.cos(latRad) * Math.cos(decl) * Math.cos(haRad);
-      const zenithRad = Math.acos(Math.max(-1, Math.min(1, cosZenith)));
-      return 90 - (zenithRad * 180 / Math.PI);
-    }
-
-    function computeLavdasAdi(mHeightMeters, tWindKmh, surfaceWindKmh, skyCoverPct, solarElevDeg) {
-      if (mHeightMeters === null || tWindKmh === null) return null;
-
-      const mixM = Math.max(50, mHeightMeters);
-      const uMs = Math.max(0.5, tWindKmh / 3.6);
-      const sfcMs = Math.max(0, (surfaceWindKmh !== null ? surfaceWindKmh : tWindKmh * 0.7) / 3.6);
-      const cloud = (skyCoverPct !== null && !isNaN(skyCoverPct)) ? skyCoverPct : 30;
-      const isDay = solarElevDeg > 0;
-
-      let stab = 4; // Neutral D
-      if (isDay) {
-        let insolation = 2;
-        if (solarElevDeg > 60) insolation = 3;
-        else if (solarElevDeg <= 35) insolation = 1;
-        if (cloud >= 80) insolation = Math.max(1, insolation - 2);
-        else if (cloud >= 50) insolation = Math.max(1, insolation - 1);
-
-        if (sfcMs < 2) stab = insolation === 3 ? 1 : (insolation === 2 ? 1.5 : 2);
-        else if (sfcMs < 3) stab = insolation === 3 ? 1.5 : (insolation === 2 ? 2 : 3);
-        else if (sfcMs < 5) stab = insolation === 3 ? 2 : (insolation === 2 ? 2.5 : 3);
-        else if (sfcMs < 6) stab = insolation === 3 ? 3 : 4;
-        else stab = 4;
-      } else {
-        if (cloud >= 50) {
-          stab = sfcMs < 3 ? 5 : 4;
-        } else {
-          if (sfcMs < 2) stab = 6;
-          else if (sfcMs < 3) stab = 5.5;
-          else if (sfcMs < 5) stab = 5;
-          else stab = 4;
-        }
-      }
-
-      const stabilityFactor = Math.pow(4 / stab, 1.35);
-      const rawAdi = (Math.pow(mixM, 0.85) * Math.pow(uMs, 0.75) * stabilityFactor) / 14.5;
-      return Math.max(1, Math.round(rawAdi));
-    }
-
-    function getFloridaAdiRating(adi, isDay) {
-      if (isDay) {
-        if (adi <= 20) return { label: 'Poor', cls: 'val-poor' };
-        if (adi <= 40) return { label: 'Poor–Fair', cls: 'val-fair' };
-        if (adi <= 60) return { label: 'Good', cls: 'val-good' };
-        if (adi <= 80) return { label: 'Very Good', cls: 'val-good' };
-        return { label: 'Excellent (Control Caution)', cls: 'val-good' };
-      } else {
-        if (adi <= 2) return { label: 'Poor (Night)', cls: 'val-poor' };
-        if (adi <= 4) return { label: 'Poor–Fair (Night)', cls: 'val-fair' };
-        if (adi <= 7) return { label: 'Good (Night)', cls: 'val-good' };
-        return { label: 'Very Good (Night)', cls: 'val-good' };
-      }
-    }
-
     /* =========================================================
        3. FILE UPLOAD & ARCGIS UNIT LOOKUP
        ========================================================= */
@@ -846,13 +739,8 @@
           if (rings && rings.length > 0) {
             currentRings = rings;
             isUploadedUnit = true;
-            cleanUnitId = '';
             activeUnitLabel = `${name} (Custom Upload)`;
             document.getElementById('unit-title').innerText = activeUnitLabel;
-            if (document.getElementById('burnType').value === 'broadcast') {
-              const estAcres = calculateRingsAcres(currentRings);
-              if (estAcres) document.getElementById('unitSize').value = estAcres;
-            }
             const centroid = calculateRingsCentroid(currentRings);
             if (centroid) {
               document.getElementById('coordInput').value = `${centroid.lat.toFixed(4)}, ${centroid.lon.toFixed(4)}`;
@@ -871,7 +759,7 @@
     function queryArcGISJsonp(id) {
       return new Promise((resolve, reject) => {
         const cbName = 'smoke_cb_' + Math.floor(Math.random() * 10000000);
-        const queryUrl = `${FEATURE_SERVICE_URL}?where=OBJECTID%3D${id}&outFields=*&returnGeometry=true&outSR=4326&f=json&callback=${cbName}`;
+        const queryUrl = `FEATURESERVICEURL?where=OBJECTID%3D{id}&outFields=*&returnGeometry=true&outSR=4326&f=json&callback=${cbName}`;
         window[cbName] = function(data) {
           delete window[cbName];
           if (script.parentNode) script.parentNode.removeChild(script);
@@ -893,23 +781,17 @@
       if (!data.features || data.features.length === 0) throw new Error(`Unit ID ${id} not found.`);
       const feat = data.features[0];
       const attrs = feat.attributes || {};
-      const fName = sanitizeUnitName(attrs.Name || attrs.name || attrs.NAME || attrs.unit_name || attrs.UnitName || attrs.UNIT_NAME || attrs.unit || attrs.Unit);
-      activeUnitLabel = fName || `Unit #${id}`;
-      document.getElementById('unit-title').innerText = activeUnitLabel;
-
-      const geom = feat.geometry;
-      if (geom.rings) currentRings = geom.rings;
-
-      const acres = attrs.GIS_ACRES || attrs.TREATMENT_ACRES || attrs.acres || attrs.ACRES;
-      if (document.getElementById('burnType').value === 'broadcast') {
-        if (acres && !isNaN(parseFloat(acres)) && parseFloat(acres) > 0) {
-          document.getElementById('unitSize').value = Math.max(1, Math.round(parseFloat(acres)));
-        } else if (currentRings) {
-          const estAcres = calculateRingsAcres(currentRings);
-          if (estAcres) document.getElementById('unitSize').value = estAcres;
-        }
+      const fName = sanitizeUnitName(attrs.Name || attrs.name || attrs.NAME || attrs.unit_name || attrs.UnitName || attrs.UNIT_NAME);
+      if (fName) {
+        activeUnitLabel = fName;
+        document.getElementById('unit-title').innerText = activeUnitLabel;
       }
-
+      const acres = attrs.GIS_ACRES || attrs.TREATMENT_ACRES || attrs.acres || attrs.ACRES;
+      if (acres && !isNaN(parseFloat(acres)) && document.getElementById('burnType').value === 'broadcast') {
+        document.getElementById('unitSize').value = Math.max(1, Math.round(parseFloat(acres)));
+      }
+      const geom = feat.geometry;
+      currentRings = geom.rings || null;
       if (geom.rings) return calculateRingsCentroid(geom.rings);
       if (geom.x !== undefined && geom.y !== undefined) return normalizePoint(geom.x, geom.y);
       throw new Error("No usable geometry found in unit record.");
@@ -921,14 +803,15 @@
     async function queryNighttimeDrainage(lat, lon) {
       try {
         const delta = 0.03; // ~2 miles search envelope
-        const bbox = `${(lon - delta).toFixed(5)},${(lat - delta).toFixed(5)},${(lon + delta).toFixed(5)},${(lat + delta).toFixed(5)}`;
-        const url = `${NHD_FLOWLINE_URL}?where=1%3D1&geometry=${bbox}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=GNIS_NAME,FTYPE&returnGeometry=true&outSR=4326&resultRecordCount=15&f=json`;
+        const bbox = `(lon-delta).toFixed(5),{(lat - delta).toFixed(5)},(lon+delta).toFixed(5),{(lat + delta).toFixed(5)}`;
+        const url = `NHDFLOWLINEURL?where=1%3D1&geometry={bbox}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=GNIS_NAME,FTYPE&returnGeometry=true&outSR=4326&resultRecordCount=15&f=json`;
         const res = await fetch(url);
         if (!res.ok) throw new Error("NHD unavailable");
         const data = await res.json();
         const features = data.features || [];
 
         if (features.length > 0) {
+          // Pick named stream/creek first if available
           const chosen = features.find(f => f.attributes?.GNIS_NAME && f.attributes.GNIS_NAME.trim() !== '') || features[0];
           const channelName = (chosen.attributes?.GNIS_NAME && chosen.attributes.GNIS_NAME.trim() !== '')
             ? chosen.attributes.GNIS_NAME.trim()
@@ -939,6 +822,7 @@
             const path = paths[0];
             const startPt = path[0];
             const endPt = path[path.length - 1];
+            // NHD flowlines are digitized from upstream to downstream
             const bearing = Math.round(calculateBearing(startPt[1], startPt[0], endPt[1], endPt[0]));
             return { bearing, channelName };
           }
@@ -950,7 +834,7 @@
     }
 
     /* =========================================================
-       5. SMOKE TRAJECTORY MODEL ENGINE (NWCG PMS 420-3 + FL ADI)
+       5. SMOKE TRAJECTORY MODEL ENGINE (NWCG PMS 420-3)
        ========================================================= */
     async function runSmokeModel() {
       const btn = document.getElementById('runModelBtn');
@@ -960,16 +844,16 @@
 
       try {
         let coords = null;
-        if (cleanUnitId && !isUploadedUnit) {
+        if (currentRings && currentRings.length > 0) {
+          coords = calculateRingsCentroid(currentRings);
+        }
+        if (!coords && cleanUnitId && !isUploadedUnit) {
           statusEl.innerText = "Locating unit boundary...";
           try {
             coords = await fetchUnitById(cleanUnitId);
           } catch (err) {
             console.warn("ArcGIS lookup fallback:", err);
           }
-        }
-        if (!coords && currentRings && currentRings.length > 0) {
-          coords = calculateRingsCentroid(currentRings);
         }
         if (!coords) {
           coords = parseSmartCoordinates(document.getElementById('coordInput').value);
@@ -1000,7 +884,7 @@
         const windowStart = new Date(y, m - 1, d, startHour, 0, 0);
 
         const [ptRes, drainageInfo] = await Promise.all([
-          fetch(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`),
+          fetch(`https://api.weather.gov/points/lat.toFixed(4),{lon.toFixed(4)}`),
           queryNighttimeDrainage(lat, lon)
         ]);
 
@@ -1020,9 +904,6 @@
         const tWindSpeedVals = gridData.properties?.transportWindSpeed?.values || [];
         const tWindDirVals   = gridData.properties?.transportWindDirection?.values || [];
         const mixHeightVals  = gridData.properties?.mixingHeight?.values || [];
-        const dispersionVals = gridData.properties?.dispersionIndex?.values || gridData.properties?.atmosphericDispersionIndex?.values || [];
-        const skyCoverVals   = gridData.properties?.skyCover?.values || [];
-        const sfcWindVals    = gridData.properties?.windSpeed?.values || [];
 
         const hourlySamples = [];
         for (let h = 0; h < durationHrs; h++) {
@@ -1031,9 +912,6 @@
           const spdKmh = getValueForTime(tWindSpeedVals, sampleMs);
           const dirDeg = getValueForTime(tWindDirVals, sampleMs);
           const mixM   = getValueForTime(mixHeightVals, sampleMs);
-          const skyCov = getValueForTime(skyCoverVals, sampleMs);
-          const sfcKmh = getValueForTime(sfcWindVals, sampleMs);
-          const directNwsAdi = getValueForTime(dispersionVals, sampleMs);
 
           if (spdKmh !== null && dirDeg !== null && mixM !== null) {
             const spdMph = spdKmh * 0.621371;
@@ -1041,19 +919,12 @@
             const mixFt  = mixM * 3.28084;
             const downwindDeg = (dirDeg + 180) % 360;
             const timeLabel = sampleDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-            const solarElevDeg = getSolarElevationDeg(sampleDate, lat, lon);
-            const isDaytime = solarElevDeg > 0;
-            const adiVal = (directNwsAdi !== null && !isNaN(directNwsAdi))
-              ? Math.round(directNwsAdi)
-              : computeLavdasAdi(mixM, spdKmh, sfcKmh, skyCov, solarElevDeg);
-
-            hourlySamples.push({ sampleDate, timeLabel, spdMph, spdKt, dirDeg, downwindDeg, mixFt, adiVal, isDaytime });
+            hourlySamples.push({ sampleDate, timeLabel, spdMph, spdKt, dirDeg, downwindDeg, mixFt });
           }
         }
 
         if (hourlySamples.length === 0) {
-          throw new Error("Local NWS office does not offer Mixing Height / Transport Wind forecast at this moment.");
+          throw new Error("No gridded transport wind or mixing height data available for the selected date/time window.");
         }
 
         // Aggregate daytime transport vector & dispersion metrics
@@ -1090,32 +961,14 @@
           drainDistMiles = 3.0;
         }
 
-        const isFL = isFloridaAdiMode();
+        // Ventilation Index & State Classification
         const ventIndex = Math.round(avgMixFt * avgWindKt);
-        const avgAdi = Math.round(hourlySamples.reduce((s, x) => s + (x.adiVal || 0), 0) / hourlySamples.length);
-        const majorityDay = hourlySamples.filter(x => x.isDaytime).length >= (hourlySamples.length / 2);
-
-        let dispLabel = '';
-        let dispValueDisplay = '';
-        let dispClass = 'val-good';
-        let isPoorDisp = false;
-
-        if (isFL) {
-          const rating = getFloridaAdiRating(avgAdi, majorityDay);
-          dispLabel = rating.label;
-          dispClass = rating.cls;
-          dispValueDisplay = `${dispLabel} (ADI ${avgAdi})`;
-          isPoorDisp = majorityDay ? (avgAdi <= 20) : (avgAdi <= 2);
-          document.getElementById('lbl-vent-index').innerText = 'Dispersion Index (ADI)';
-        } else {
-          const rules = STATE_VENT_RULES[activeStateCode] || STATE_VENT_RULES.CO;
-          dispLabel = 'Excellent';
-          if (ventIndex < rules.poorLimit * 1000) { dispLabel = 'Poor'; dispClass = 'val-poor'; isPoorDisp = true; }
-          else if (ventIndex < rules.fairLimit * 1000) { dispLabel = 'Fair'; dispClass = 'val-fair'; }
-          else if (ventIndex < rules.goodLimit * 1000) { dispLabel = 'Good'; dispClass = 'val-good'; }
-          dispValueDisplay = `${dispLabel} (${ventIndex.toLocaleString()})`;
-          document.getElementById('lbl-vent-index').innerText = 'Ventilation Index';
-        }
+        const rules = STATE_VENT_RULES[activeStateCode] || STATE_VENT_RULES.CO;
+        let ventLabel = 'Excellent';
+        let ventClass = 'val-good';
+        if (ventIndex < rules.poorLimit * 1000) { ventLabel = 'Poor'; ventClass = 'val-poor'; }
+        else if (ventIndex < rules.fairLimit * 1000) { ventLabel = 'Fair'; ventClass = 'val-fair'; }
+        else if (ventIndex < rules.goodLimit * 1000) { ventLabel = 'Good'; ventClass = 'val-good'; }
 
         // Model Confidence Classification
         let confText = '';
@@ -1126,19 +979,11 @@
         } else if (maxShift > 30) {
           confText = `Low (Directional shift > 30°)`;
           confClass = 'conf-low';
-        } else if (isFL && avgMixFt <= 2200 && avgWindKt >= 18) {
-          confText = 'Moderate (Low mixing height + high transport wind — roadway shear risk)';
-          confClass = 'conf-mod';
         } else if (avgWindMph > 25) {
           confText = 'Moderate (High winds > 25 mph)';
           confClass = 'conf-mod';
-        } else if (isPoorDisp) {
-          confText = isFL
-            ? `Moderate (Poor dispersion: ADI ${avgAdi})`
-            : `Moderate (Marginal ventilation < ${((STATE_VENT_RULES[activeStateCode]?.poorLimit || 40) * 1000).toLocaleString()} knot-ft)`;
-          confClass = 'conf-mod';
-        } else if (isFL && majorityDay && avgAdi > 80) {
-          confText = 'Moderate (ADI > 80 — rapid vertical mixing / control caution)';
+        } else if (ventIndex < rules.poorLimit * 1000) {
+          confText = `Moderate (Marginal ventilation < ${(rules.poorLimit * 1000).toLocaleString()} knot-ft)`;
           confClass = 'conf-mod';
         } else if (maxShift >= 15) {
           confText = `Moderate (Variable wind shift ${maxShift}°)`;
@@ -1152,29 +997,25 @@
         const firstH = hourlySamples[0];
         const lastH  = hourlySamples[hourlySamples.length - 1];
         const shiftSentence = (hourlySamples.length > 1 && maxShift >= 10)
-          ? `Plume initiates toward ${Math.round(firstH.downwindDeg)}° (${degToCardinal(firstH.downwindDeg)}) at ${firstH.timeLabel} (${Math.round(firstH.spdMph)} mph) and shifts to ${Math.round(lastH.downwindDeg)}° (${degToCardinal(lastH.downwindDeg)}) by ${lastH.timeLabel} (${Math.round(lastH.spdMph)} mph), a shift of ${maxShift}°. The cone expands to a ${totalConeSweep}° cumulative sweep to cover all potential downwind receptors.`
-          : `Winds remain steady across the ${durationHrs}-hour window, carrying toward ${avgPlumeDir}° (${degToCardinal(avgPlumeDir)}) at ${avgWindMph} mph. The 40° dispersion cone extends along this heading to ${plumeDistMiles} miles.`;
+          ? `Plume initiates toward Math.round(firstH.downwindDeg)°({degToCardinal(firstH.downwindDeg)}) at firstH.timeLabel({Math.round(firstH.spdMph)} mph) and shifts to Math.round(lastH.downwindDeg)°({degToCardinal(lastH.downwindDeg)}) by lastH.timeLabel({Math.round(lastH.spdMph)} mph), a shift of ${maxShift}°. The cone expands to a ${totalConeSweep}° cumulative sweep to cover all potential downwind receptors.`
+          : `Winds remain steady across the ${durationHrs}-hour window, carrying toward avgPlumeDir°({degToCardinal(avgPlumeDir)}) at ${avgWindMph} mph. The 40° dispersion cone extends along this heading to ${plumeDistMiles} miles.`;
 
-        const dispSummaryPhrase = isFL
-          ? `Lavdas ADI: ${avgAdi} — ${dispLabel}`
-          : `Ventilation: ${dispLabel}`;
-
-        const summaryNarrative = `Planned ${durationHrs}-hour ignition on ${dateStr} starting at ${firstH.timeLabel}. Transport winds average ${avgWindMph} mph from ${avgIncomingDir}° (${degToCardinal(avgIncomingDir)}) with mixing heights of ${avgMixFt.toLocaleString()} ft (${dispSummaryPhrase}). ${shiftSentence} Nocturnal settling may carry residual smoke up to ${drainDistMiles} miles down ${drainageInfo.channelName}.`;
+        const summaryNarrative = `Planned ${durationHrs}-hour ignition on ${dateStr} starting at ${firstH.timeLabel}. Transport winds average ${avgWindMph} mph from avgIncomingDir°({degToCardinal(avgIncomingDir)}) with mixing heights of ${avgMixFt.toLocaleString()} ft (Ventilation: ${ventLabel}). ${shiftSentence} Nocturnal settling may carry residual smoke up to ${drainDistMiles} miles down ${drainageInfo.channelName}.`;
 
         // Update UI Values
         document.getElementById('smoke-summary-text').innerText = summaryNarrative;
-        document.getElementById('val-twind').innerText = `${avgWindMph} mph @ ${avgIncomingDir}° (${degToCardinal(avgIncomingDir)})`;
+        document.getElementById('val-twind').innerText = `${avgWindMph} mph @ avgIncomingDir°({degToCardinal(avgIncomingDir)})`;
         document.getElementById('val-plume-dir').innerText = maxShift >= 10
-          ? `${avgPlumeDir}° (${degToCardinal(avgPlumeDir)}) ±${halfAngle - 20}°`
-          : `${avgPlumeDir}° (${degToCardinal(avgPlumeDir)})`;
+          ? `avgPlumeDir°({degToCardinal(avgPlumeDir)}) ±${halfAngle - 20}°`
+          : `avgPlumeDir°({degToCardinal(avgPlumeDir)})`;
         document.getElementById('val-plume-dist').innerText = `${plumeDistMiles} miles`;
         document.getElementById('val-mix-height').innerText = `${avgMixFt.toLocaleString()} ft`;
 
         const ventEl = document.getElementById('val-vent-index');
-        ventEl.innerText = dispValueDisplay;
-        ventEl.className = `val ${dispClass}`;
+        ventEl.innerText = `ventLabel({ventIndex.toLocaleString()})`;
+        ventEl.className = `val ${ventClass}`;
 
-        document.getElementById('val-drain-dir').innerText = `${drainageInfo.bearing}° (${degToCardinal(drainageInfo.bearing)})`;
+        document.getElementById('val-drain-dir').innerText = `drainageInfo.bearing°({degToCardinal(drainageInfo.bearing)})`;
         document.getElementById('val-drain-dist').innerText = `${drainDistMiles} miles down valley`;
 
         const badgeEl = document.getElementById('conf-badge');
@@ -1193,8 +1034,7 @@
           drainDistMiles,
           channelName: drainageInfo.channelName,
           summaryNarrative,
-          dispMetricLabel: isFL ? 'Dispersion Index (ADI)' : 'Ventilation Index',
-          ventText: dispValueDisplay,
+          ventText: `ventLabel({ventIndex.toLocaleString()})`,
           confText
         };
 
@@ -1227,7 +1067,7 @@
       const show = document.getElementById('chkWui').checked;
       const wuiImg = document.getElementById('wui-img');
       if (show && currentBboxStr) {
-        wuiImg.src = `${WUI_EXPORT_URL}?bbox=${currentBboxStr}&bboxSR=4326&imageSR=4326&size=600,400&transparent=true&f=image`;
+        wuiImg.src = `WUIEXPORTURL?bbox={currentBboxStr}&bboxSR=4326&imageSR=4326&size=600,400&transparent=true&f=image`;
         wuiImg.style.display = 'block';
       } else {
         wuiImg.style.display = 'none';
@@ -1267,7 +1107,7 @@
       minLon = midLon - spanLon / 2;
       maxLon = midLon + spanLon / 2;
 
-      currentBboxStr = `${minLon.toFixed(5)},${minLat.toFixed(5)},${maxLon.toFixed(5)},${maxLat.toFixed(5)}`;
+      currentBboxStr = `minLon.toFixed(5),{minLat.toFixed(5)},maxLon.toFixed(5),{maxLat.toFixed(5)}`;
       refreshMapTiles();
       toggleWuiLayer();
       renderSmokeSvg();
@@ -1288,7 +1128,7 @@
     function projectToSvg(pt, minLon, minLat, maxLon, maxLat) {
       const x = (((pt.lon - minLon) / (maxLon - minLon)) * 600).toFixed(1);
       const y = ((1 - (pt.lat - minLat) / (maxLat - minLat)) * 400).toFixed(1);
-      return `${x},${y}`;
+      return `x,{y}`;
     }
 
     function renderSmokeSvg() {
@@ -1354,7 +1194,7 @@
         html += `<path d="${d}" fill="rgba(6, 182, 212, 0.25)" stroke="#06b6d4" stroke-width="2.5" />`;
       } else {
         const [cx, cy] = projectToSvg({ lat, lon }, minLon, minLat, maxLon, maxLat).split(',');
-        html += `<circle cx="${cx}" cy="${cy}" r="6" fill="#dc2626" stroke="#ffffff" stroke-width="2" />`;
+        html += `<circle cx="cx"cy="{cy}" r="6" fill="#dc2626" stroke="#ffffff" stroke-width="2" />`;
       }
 
       svg.innerHTML = html;
@@ -1374,22 +1214,14 @@
         const geom = feat.geometry || feat.rings || feat.geojson || payload.rings || payload.geojson;
         const attrs = feat.attributes || feat.properties || payload.attributes || {};
 
-        const pId = attrs.OBJECTID || attrs.objectid || attrs.id || payload.id || payload.OBJECTID;
-        cleanUnitId = pId ? String(pId).replace(/[^0-9]/g, '') : '';
-
-        const pName = sanitizeUnitName(attrs.Name || attrs.name || attrs.NAME || attrs.unit_name || attrs.UnitName || attrs.UNIT_NAME || attrs.unit || attrs.Unit || payload.unit || payload.name);
+        const pName = sanitizeUnitName(attrs.Name || attrs.name || attrs.NAME || attrs.unit_name || attrs.UnitName || attrs.UNIT_NAME || payload.unit || payload.name);
         if (pName) {
           activeUnitLabel = pName;
-        } else if (cleanUnitId) {
-          activeUnitLabel = `Unit #${cleanUnitId}`;
-        } else {
-          activeUnitLabel = 'Selected Unit';
+          document.getElementById('unit-title').innerText = activeUnitLabel;
         }
-        document.getElementById('unit-title').innerText = activeUnitLabel;
 
         const pAcres = attrs.GIS_ACRES || attrs.TREATMENT_ACRES || attrs.acres || attrs.ACRES || payload.acres;
-        const hasValidAcres = pAcres && !isNaN(parseFloat(pAcres)) && parseFloat(pAcres) > 0;
-        if (hasValidAcres && document.getElementById('burnType').value === 'broadcast') {
+        if (pAcres && !isNaN(parseFloat(pAcres)) && document.getElementById('burnType').value === 'broadcast') {
           document.getElementById('unitSize').value = Math.max(1, Math.round(parseFloat(pAcres)));
         }
 
@@ -1404,10 +1236,6 @@
         if (foundRings && foundRings.length > 0) {
           isUploadedUnit = false;
           currentRings = foundRings;
-          if (!hasValidAcres && document.getElementById('burnType').value === 'broadcast') {
-            const estAcres = calculateRingsAcres(currentRings);
-            if (estAcres) document.getElementById('unitSize').value = estAcres;
-          }
           const centroid = calculateRingsCentroid(currentRings);
           if (centroid) {
             document.getElementById('coordInput').value = `${centroid.lat.toFixed(4)}, ${centroid.lon.toFixed(4)}`;
@@ -1419,10 +1247,14 @@
           isUploadedUnit = false;
           document.getElementById('coordInput').value = `${pt.lat.toFixed(4)}, ${pt.lon.toFixed(4)}`;
           runSmokeModel();
-        } else if (cleanUnitId) {
-          currentRings = null;
-          isUploadedUnit = false;
-          runSmokeModel();
+        } else {
+          const pId = attrs.OBJECTID || attrs.objectid || attrs.id || payload.id || payload.OBJECTID;
+          if (pId) {
+            cleanUnitId = String(pId).replace(/[^0-9]/g, '');
+            currentRings = null;
+            isUploadedUnit = false;
+            runSmokeModel();
+          }
         }
       } catch (e) {
         console.warn("Could not process incoming map message:", e);
@@ -1476,7 +1308,7 @@
             <div><span class="lbl">Ignition Date</span><span class="val">${dateVal}</span></div>
             <div><span class="lbl">Start Time</span><span class="val">${startText}</span></div>
             <div><span class="lbl">Duration</span><span class="val">${durText}</span></div>
-            <div><span class="lbl">Burn Type / Size</span><span class="val">${typeText} (${sizeVal} ${sizeLbl})</span></div>
+            <div><span class="lbl">Burn Type / Size</span><span class="val">typeText({sizeVal} ${sizeLbl})</span></div>
           </div>
 
           <div class="section-title">Dispersion Summary & Metrics</div>
@@ -1486,13 +1318,13 @@
             <div><span class="lbl">Daytime Plume Dir</span><span class="val">${document.getElementById('val-plume-dir').innerText}</span></div>
             <div><span class="lbl">Daytime Plume Dist</span><span class="val">${document.getElementById('val-plume-dist').innerText}</span></div>
             <div><span class="lbl">Mixing Height</span><span class="val">${document.getElementById('val-mix-height').innerText}</span></div>
-            <div><span class="lbl">${lastModelResult.dispMetricLabel}</span><span class="val">${document.getElementById('val-vent-index').innerText}</span></div>
-            <div><span class="lbl">Night Drainage</span><span class="val">${document.getElementById('val-drain-dir').innerText} (${document.getElementById('val-drain-dist').innerText})</span></div>
+            <div><span class="lbl">Ventilation Index</span><span class="val">${document.getElementById('val-vent-index').innerText}</span></div>
+            <div><span class="lbl">Night Drainage</span><span class="val">document.getElementById('val-drain-dir').innerText({document.getElementById('val-drain-dist').innerText})</span></div>
             <div style="grid-column: span 2;"><span class="lbl">Model Confidence</span><span class="val">${lastModelResult.confText}</span></div>
           </div>
 
           <div class="section-title">Smoke Dispersion Screening Map</div>
-          <div class="map-wrap"><img src="${topoUrl}">${svgHtml}</div>
+          <div class="map-wrap"><img src="topoUrl">{svgHtml}</div>
           <script>window.onload = function() { window.focus(); setTimeout(function() { window.print(); }, 400); };<\/script>
         </body></html>`);
       printWin.document.close();
@@ -1507,3 +1339,6 @@
   </script>
 </body>
 </html>
+
+
+
