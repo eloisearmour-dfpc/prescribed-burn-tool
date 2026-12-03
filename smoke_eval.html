@@ -34,9 +34,45 @@
       margin: 16px 0 10px 0;
       border-bottom: 1px solid #e2e8f0;
       padding-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
     }
     .section-header.first {
       margin-top: 0;
+    }
+
+    /* Source Mode Switcher */
+    .source-switcher {
+      display: inline-flex;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .source-btn {
+      width: auto !important;
+      margin: 0 !important;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border-radius: 4px;
+      background: transparent;
+      color: #475569;
+      border: none;
+      cursor: pointer;
+    }
+    .source-btn:hover {
+      background: rgba(255, 255, 255, 0.6);
+      color: #0f172a;
+    }
+    .source-btn.active {
+      background: #ffffff;
+      color: #0078d4;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
     }
 
     /* Collapsible Manual Setup */
@@ -135,6 +171,70 @@
       box-shadow: 0 0 0 2px rgba(0, 120, 212, 0.12);
     }
 
+    /* Spot Weather Panel */
+    .spot-panel {
+      display: none;
+      margin-top: 14px;
+      padding: 12px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+    }
+    .spot-panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .spot-panel-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #0f172a;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .spot-mode-toggle {
+      font-size: 11.5px;
+      color: #475569;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .spot-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      background: #ffffff;
+    }
+    .spot-table th, .spot-table td {
+      border: 1px solid #cbd5e1;
+      padding: 5px 6px;
+      text-align: center;
+    }
+    .spot-table th {
+      background: #f1f5f9;
+      color: #475569;
+      font-weight: 600;
+      font-size: 11px;
+    }
+    .spot-table input {
+      width: 100%;
+      padding: 5px 6px;
+      font-size: 12.5px;
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      box-sizing: border-box;
+      text-align: center;
+    }
+    .spot-table input:focus {
+      outline: none;
+      border-color: #0078d4;
+    }
+
     /* Buttons */
     button {
       background: #0078d4;
@@ -198,6 +298,25 @@
       letter-spacing: 0.6px;
       color: #475569;
       margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .source-tag {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 10px;
+      background: #e0f2fe;
+      color: #0369a1;
+      text-transform: none;
+      letter-spacing: normal;
+    }
+    .source-tag.spot {
+      background: #fef3c7;
+      color: #92400e;
     }
     .summary-text {
       font-size: 12.5px;
@@ -414,6 +533,61 @@
       margin-bottom: 1px;
     }
 
+    /* Hourly Trajectory & Reach Table */
+    .traj-section {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid #e2e8f0;
+    }
+    .traj-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .traj-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #475569;
+    }
+    .traj-note {
+      font-size: 11px;
+      color: #64748b;
+    }
+    table.traj-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      background: #ffffff;
+    }
+    table.traj-table th, table.traj-table td {
+      border: 1px solid #e2e8f0;
+      padding: 6px 7px;
+      text-align: center;
+    }
+    table.traj-table th {
+      background: #f8fafc;
+      color: #475569;
+      font-weight: 600;
+      font-size: 11px;
+    }
+    table.traj-table tr:nth-child(even) {
+      background: #fcfdfe;
+    }
+    .shift-badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 10px;
+      font-size: 10.5px;
+      font-weight: 600;
+      background: #fef3c7;
+      color: #92400e;
+    }
+
     /* Export Configuration Modal */
     .modal-overlay {
       display: none;
@@ -494,12 +668,18 @@
       </div>
     </details>
 
-    <div class="section-header">Burn Parameters</div>
+    <div class="section-header">
+      <span>Burn Parameters</span>
+      <div class="source-switcher">
+        <button type="button" id="btnSourceNws" class="source-btn active" onclick="setForecastSource('nws')">NWS Gridded (Auto)</button>
+        <button type="button" id="btnSourceSpot" class="source-btn" onclick="setForecastSource('spot')">Spot Weather Forecast</button>
+      </div>
+    </div>
 
     <div class="rx-grid">
       <div class="rx-field">Ignition Date<input type="date" id="ignitionDate"></div>
       <div class="rx-field">Start Time
-        <select id="startTime">
+        <select id="startTime" onchange="rebuildSpotInputs()">
           <option value="6">6:00 AM</option>
           <option value="7">7:00 AM</option>
           <option value="8">8:00 AM</option>
@@ -514,7 +694,7 @@
         </select>
       </div>
       <div class="rx-field">Duration
-        <select id="duration">
+        <select id="duration" onchange="rebuildSpotInputs()">
           <option value="1">1 Hour</option>
           <option value="2">2 Hours</option>
           <option value="3">3 Hours</option>
@@ -537,13 +717,62 @@
       </div>
     </div>
 
+    <!-- MANUAL NWS SPOT WEATHER INPUT PANEL -->
+    <div id="spot-panel" class="spot-panel">
+      <div class="spot-panel-header">
+        <span class="spot-panel-title">NWS Spot Weather Forecast Inputs</span>
+        <label class="spot-mode-toggle">
+          <input type="checkbox" id="chkSpotHourly" onchange="rebuildSpotInputs()">
+          <span>Enter hour-by-hour wind shifts</span>
+        </label>
+      </div>
+
+      <!-- Single-Period / Start-to-End Trend Mode -->
+      <div id="spot-single-grid" class="rx-grid">
+        <div class="rx-field">
+          Transport Wind (mph)
+          <input type="number" id="spotWindMph" placeholder="e.g. 12" min="1" max="80">
+        </div>
+        <div class="rx-field">
+          Wind From (Dir or °)
+          <input type="text" id="spotWindDir" placeholder="e.g. WSW or 250">
+        </div>
+        <div class="rx-field">
+          End Shift Dir (Optional)
+          <input type="text" id="spotWindDirEnd" placeholder="e.g. NW or 310">
+        </div>
+        <div class="rx-field">
+          Mixing Height (ft AGL)
+          <input type="number" id="spotMixFt" placeholder="e.g. 4500" min="100" step="100">
+        </div>
+      </div>
+
+      <!-- Hour-by-Hour Spot Entry Table -->
+      <div id="spot-hourly-wrap" style="display:none; overflow-x:auto;">
+        <table class="spot-table">
+          <thead>
+            <tr>
+              <th>Hour</th>
+              <th>Transport Wind (mph)</th>
+              <th>Wind From (Dir or °)</th>
+              <th>Mixing Height (ft AGL)</th>
+            </tr>
+          </thead>
+          <tbody id="spot-hourly-body"></tbody>
+        </table>
+      </div>
+    </div>
+
     <button id="runModelBtn" onclick="runSmokeModel()">Run Smoke Model</button>
   </div>
 
   <!-- 2. SMOKE SUMMARY & METRICS CARD -->
   <div id="results-card" class="card" style="display:none;">
     <div class="summary-box">
-      <div class="summary-title">Smoke Summary</div>
+      <div class="summary-title">
+        <span>Smoke Summary</span>
+        <span id="summary-source-tag" class="source-tag">NWS Gridded Forecast</span>
+      </div>
       <p class="summary-text" id="smoke-summary-text"></p>
     </div>
 
@@ -557,11 +786,11 @@
         <div class="val" id="val-plume-dir">--</div>
       </div>
       <div class="data-item">
-        <div class="label">Daytime Plume Distance</div>
+        <div class="label">Daytime Plume Reach</div>
         <div class="val" id="val-plume-dist">--</div>
       </div>
       <div class="data-item">
-        <div class="label">Mixing Height</div>
+        <div class="label">Mixing Height (Cap)</div>
         <div class="val" id="val-mix-height">--</div>
       </div>
       <div class="data-item">
@@ -584,7 +813,7 @@
     </div>
   </div>
 
-  <!-- 3. SMOKE DISPERSION MAP CARD -->
+  <!-- 3. SMOKE DISPERSION MAP & HOURLY TRAJECTORY CARD -->
   <div id="map-card" class="card" style="display:none;">
     <div class="map-controls-row">
       <span style="font-size:11px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.6px;">Smoke Dispersion Map</span>
@@ -620,6 +849,27 @@
         </svg>
       </div>
     </div>
+
+    <!-- Hourly Trajectory, Shifts & Reach Breakdown -->
+    <div class="traj-section">
+      <div class="traj-header">
+        <span class="traj-title">Hourly Plume Trajectory, Shifts & Reach</span>
+        <span class="traj-note" id="traj-reach-note">Plume levels off near mixing height cap</span>
+      </div>
+      <table class="traj-table" id="traj-table">
+        <thead>
+          <tr>
+            <th>Hour</th>
+            <th>Plume Heading (To)</th>
+            <th>Shift</th>
+            <th>Transport Wind</th>
+            <th>Mixing Height (Cap)</th>
+            <th id="th-reach-time">Est. Time to Reach</th>
+          </tr>
+        </thead>
+        <tbody id="traj-body"></tbody>
+      </table>
+    </div>
   </div>
 
   <button id="exportBtn" class="export-btn" style="display:none;" onclick="openExportModal()">Export PDF Briefing</button>
@@ -632,6 +882,7 @@
 
       <div class="modal-group-title">Report Sections & Overlays</div>
       <label class="modal-option"><input type="checkbox" id="expSummary" checked> Dispersion Summary & Metrics</label>
+      <label class="modal-option"><input type="checkbox" id="expTrajTable" checked> Hourly Trajectory, Shifts & Reach Table</label>
       <label class="modal-option"><input type="checkbox" id="expLegend" checked> Include Map Legend</label>
       <label class="modal-option"><input type="checkbox" id="expWui" checked> Include WUI Housing Density Overlay on Maps</label>
 
@@ -658,6 +909,13 @@
       NV: { name: 'Nevada', poorLimit: 30, fairLimit: 60, goodLimit: 100 }
     };
 
+    const COMPASS_TO_DEG = {
+      N: 0, NNE: 22.5, NE: 45, ENE: 67.5,
+      E: 90, ESE: 112.5, SE: 135, SSE: 157.5,
+      S: 180, SSW: 202.5, SW: 225, WSW: 247.5,
+      W: 270, WNW: 292.5, NW: 315, NNW: 337.5
+    };
+
     const FEATURE_SERVICE_URL = "https://gis.reshapewildfire.org/arcgis/rest/services/Hosted/Treatment_Index_View/FeatureServer/0/query";
     const NHD_FLOWLINE_URL = "https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/6/query";
     const WUI_EXPORT_URL = "https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_WUI_2010_01/MapServer/export";
@@ -672,6 +930,7 @@
     const explicitState = (urlParams.get('state') || '').toUpperCase();
     let activeStateCode = STATE_VENT_RULES[explicitState] ? explicitState : 'CO';
 
+    let forecastSource = 'nws'; // 'nws' | 'spot'
     let currentRings = null;
     let isUploadedUnit = false;
     let activeUnitLabel = sanitizeUnitName(rawUnit ? decodeURIComponent(rawUnit) : null) || 'Smoke Model';
@@ -732,7 +991,72 @@
     }
 
     /* =========================================================
-       2. GEOMETRY, COMPASS & PARSING HELPERS
+       2. FORECAST SOURCE & SPOT WEATHER UI CONTROLS
+       ========================================================= */
+    function setForecastSource(mode) {
+      forecastSource = mode;
+      document.getElementById('btnSourceNws').classList.toggle('active', mode === 'nws');
+      document.getElementById('btnSourceSpot').classList.toggle('active', mode === 'spot');
+      document.getElementById('spot-panel').style.display = mode === 'spot' ? 'block' : 'none';
+      if (mode === 'spot') rebuildSpotInputs();
+    }
+
+    function rebuildSpotInputs() {
+      const isHourly = document.getElementById('chkSpotHourly').checked;
+      document.getElementById('spot-single-grid').style.display = isHourly ? 'none' : 'grid';
+      document.getElementById('spot-hourly-wrap').style.display = isHourly ? 'block' : 'none';
+      if (!isHourly) return;
+
+      const startHour = parseInt(document.getElementById('startTime').value, 10);
+      const durationHrs = parseInt(document.getElementById('duration').value, 10);
+      const tbody = document.getElementById('spot-hourly-body');
+
+      // Preserve existing row inputs if user changes duration
+      const existing = {};
+      tbody.querySelectorAll('tr').forEach(tr => {
+        const hrKey = tr.dataset.hr;
+        existing[hrKey] = {
+          spd: tr.querySelector('.sp-spd')?.value || '',
+          dir: tr.querySelector('.sp-dir')?.value || '',
+          mix: tr.querySelector('.sp-mix')?.value || ''
+        };
+      });
+
+      const defaultSpd = document.getElementById('spotWindMph').value;
+      const defaultDir = document.getElementById('spotWindDir').value;
+      const defaultMix = document.getElementById('spotMixFt').value;
+
+      tbody.innerHTML = '';
+      for (let h = 0; h < durationHrs; h++) {
+        const hr24 = (startHour + h) % 24;
+        const ampm = hr24 >= 12 ? 'PM' : 'AM';
+        const hr12 = hr24 % 12 === 0 ? 12 : hr24 % 12;
+        const label = `${hr12}:00 ${ampm}`;
+        const prev = existing[String(hr24)] || {};
+
+        const tr = document.createElement('tr');
+        tr.dataset.hr = String(hr24);
+        tr.innerHTML = `
+          <td><strong>${label}</strong></td>
+          <td><input type="number" class="sp-spd" placeholder="e.g. 12" min="1" max="80" value="${prev.spd || defaultSpd}"></td>
+          <td><input type="text" class="sp-dir" placeholder="e.g. WSW or 250" value="${prev.dir || defaultDir}"></td>
+          <td><input type="number" class="sp-mix" placeholder="e.g. 4500" min="100" step="100" value="${prev.mix || defaultMix}"></td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    function parseWindDirectionInput(raw) {
+      if (!raw) return null;
+      const cleaned = String(raw).trim().toUpperCase().replace(/°/g, '');
+      if (COMPASS_TO_DEG[cleaned] !== undefined) return COMPASS_TO_DEG[cleaned];
+      const num = parseFloat(cleaned);
+      if (!isNaN(num)) return ((num % 360) + 360) % 360;
+      return null;
+    }
+
+    /* =========================================================
+       3. GEOMETRY, COMPASS & PARSING HELPERS
        ========================================================= */
     function sanitizeUnitName(name) {
       if (!name) return null;
@@ -803,6 +1127,22 @@
       return dirs[idx];
     }
 
+    function formatShortHour(dateObj) {
+      const h = dateObj.getHours();
+      if (h === 0) return '12a';
+      if (h === 12) return '12p';
+      return h > 12 ? `${h - 12}p` : `${h}a`;
+    }
+
+    function formatTravelTime(miles, mph) {
+      if (!mph || mph <= 0.5) return '--';
+      const totalMins = Math.round((miles / mph) * 60);
+      if (totalMins < 60) return `~${totalMins} min`;
+      const hrs = Math.floor(totalMins / 60);
+      const mins = totalMins % 60;
+      return mins > 0 ? `~${hrs}h ${mins}m` : `~${hrs} hr`;
+    }
+
     function destinationPoint(lat, lon, bearingDeg, distanceMiles) {
       const R = 3958.8; // Earth radius in miles
       const d = distanceMiles / R;
@@ -838,6 +1178,16 @@
       return diff > 180 ? 360 - diff : diff;
     }
 
+    function signedAngleDelta(fromDeg, toDeg) {
+      let diff = ((toDeg - fromDeg + 540) % 360) - 180;
+      return Math.round(diff);
+    }
+
+    function interpolateAngle(startDeg, endDeg, fraction) {
+      const delta = signedAngleDelta(startDeg, endDeg);
+      return ((startDeg + delta * fraction) + 360) % 360;
+    }
+
     function parseIsoDurationHours(durationStr) {
       if (!durationStr) return 1;
       const match = durationStr.match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?$/);
@@ -863,7 +1213,7 @@
     }
 
     /* =========================================================
-       3. FILE UPLOAD & ARCGIS UNIT LOOKUP
+       4. FILE UPLOAD & ARCGIS UNIT LOOKUP
        ========================================================= */
     function handleFileUpload(event) {
       const file = event.target.files[0];
@@ -963,7 +1313,7 @@
     }
 
     /* =========================================================
-       4. USGS NHD NIGHTTIME DRAINAGE QUERY
+       5. USGS NHD NIGHTTIME DRAINAGE QUERY
        ========================================================= */
     async function queryNighttimeDrainage(lat, lon) {
       try {
@@ -997,7 +1347,56 @@
     }
 
     /* =========================================================
-       5. SMOKE TRAJECTORY MODEL ENGINE (NWCG PMS 420-3)
+       6. BUILD HOURLY SAMPLES (NWS GRIDDED OR MANUAL SPOT)
+       ========================================================= */
+    function buildManualSpotSamples(windowStart, durationHrs) {
+      const isHourly = document.getElementById('chkSpotHourly').checked;
+      const samples = [];
+
+      if (isHourly) {
+        const rows = document.querySelectorAll('#spot-hourly-body tr');
+        rows.forEach((tr, idx) => {
+          const spdMph = parseFloat(tr.querySelector('.sp-spd')?.value);
+          const dirDeg = parseWindDirectionInput(tr.querySelector('.sp-dir')?.value);
+          const mixFt  = parseFloat(tr.querySelector('.sp-mix')?.value);
+          if (isNaN(spdMph) || spdMph <= 0 || dirDeg === null || isNaN(mixFt) || mixFt <= 0) {
+            throw new Error(`Please enter valid Wind Speed, Direction, and Mixing Height for hour ${idx + 1}.`);
+          }
+          const sampleDate = new Date(windowStart.getTime() + idx * 3600000);
+          const spdKt = spdMph * 0.868976;
+          const downwindDeg = (dirDeg + 180) % 360;
+          const timeLabel = sampleDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          samples.push({ sampleDate, timeLabel, spdMph, spdKt, dirDeg, downwindDeg, mixFt });
+        });
+      } else {
+        const spdMph = parseFloat(document.getElementById('spotWindMph').value);
+        const startDirDeg = parseWindDirectionInput(document.getElementById('spotWindDir').value);
+        const endDirRaw = document.getElementById('spotWindDirEnd').value.trim();
+        const endDirDeg = endDirRaw ? parseWindDirectionInput(endDirRaw) : startDirDeg;
+        const mixFt = parseFloat(document.getElementById('spotMixFt').value);
+
+        if (isNaN(spdMph) || spdMph <= 0 || startDirDeg === null || isNaN(mixFt) || mixFt <= 0) {
+          throw new Error("Enter Transport Wind Speed, Wind Direction (e.g., WSW or 250), and Mixing Height from your Spot Weather Forecast.");
+        }
+        if (endDirRaw && endDirDeg === null) {
+          throw new Error("End Shift Direction must be a compass direction (e.g., NW) or degrees (0–360).");
+        }
+
+        for (let h = 0; h < durationHrs; h++) {
+          const sampleDate = new Date(windowStart.getTime() + h * 3600000);
+          const frac = durationHrs > 1 ? (h / (durationHrs - 1)) : 0;
+          const dirDeg = interpolateAngle(startDirDeg, endDirDeg, frac);
+          const spdKt = spdMph * 0.868976;
+          const downwindDeg = (dirDeg + 180) % 360;
+          const timeLabel = sampleDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          samples.push({ sampleDate, timeLabel, spdMph, spdKt, dirDeg, downwindDeg, mixFt });
+        }
+      }
+      return samples;
+    }
+
+    /* =========================================================
+       7. SMOKE TRAJECTORY MODEL ENGINE (NWCG PMS 420-3)
        ========================================================= */
     async function runSmokeModel() {
       const btn = document.getElementById('runModelBtn');
@@ -1034,9 +1433,6 @@
           return;
         }
 
-        statusEl.innerText = "Querying NWS gridded dispersion & USGS hydrography...";
-
-        // Build ignition window timestamps
         const dateStr = document.getElementById('ignitionDate').value;
         const startHour = parseInt(document.getElementById('startTime').value, 10);
         const durationHrs = parseInt(document.getElementById('duration').value, 10);
@@ -1046,54 +1442,75 @@
         const [y, m, d] = dateStr.split('-').map(Number);
         const windowStart = new Date(y, m - 1, d, startHour, 0, 0);
 
-        const [ptRes, drainageInfo] = await Promise.all([
-          fetch(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`),
-          queryNighttimeDrainage(lat, lon)
-        ]);
+        let hourlySamples = [];
+        let drainageInfo = null;
+        const isSpotMode = (forecastSource === 'spot');
 
-        if (!ptRes.ok) throw new Error("Could not reach NWS grid point.");
-        const ptData = await ptRes.json();
-
-        const detectedState = (ptData.properties?.relativeLocation?.properties?.state || '').toUpperCase();
-        if (!explicitState && STATE_VENT_RULES[detectedState]) {
-          activeStateCode = detectedState;
-        }
-
-        const gridUrl = ptData.properties.forecastGridData;
-        const gridRes = await fetch(gridUrl);
-        if (!gridRes.ok) throw new Error("NWS gridded forecast data is currently unreachable.");
-        const gridData = await gridRes.json();
-
-        const tWindSpeedVals = gridData.properties?.transportWindSpeed?.values || [];
-        const tWindDirVals   = gridData.properties?.transportWindDirection?.values || [];
-        const mixHeightVals  = gridData.properties?.mixingHeight?.values || [];
-
-        const hourlySamples = [];
-        for (let h = 0; h < durationHrs; h++) {
-          const sampleDate = new Date(windowStart.getTime() + h * 3600000);
-          const sampleMs = sampleDate.getTime();
-          const spdKmh = getValueForTime(tWindSpeedVals, sampleMs);
-          const dirDeg = getValueForTime(tWindDirVals, sampleMs);
-          const mixM   = getValueForTime(mixHeightVals, sampleMs);
-
-          if (spdKmh !== null && dirDeg !== null && mixM !== null) {
-            const spdMph = spdKmh * 0.621371;
-            const spdKt  = spdKmh * 0.539957;
-            const mixFt  = mixM * 3.28084;
-            const downwindDeg = (dirDeg + 180) % 360;
-            const timeLabel = sampleDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            hourlySamples.push({ sampleDate, timeLabel, spdMph, spdKt, dirDeg, downwindDeg, mixFt });
+        if (isSpotMode) {
+          statusEl.innerText = "Building trajectory from Spot Weather Forecast & USGS hydrography...";
+          hourlySamples = buildManualSpotSamples(windowStart, durationHrs);
+          const [ptRes, nhdRes] = await Promise.all([
+            fetch(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`).catch(() => null),
+            queryNighttimeDrainage(lat, lon)
+          ]);
+          drainageInfo = nhdRes;
+          if (ptRes && ptRes.ok) {
+            const ptData = await ptRes.json();
+            const detectedState = (ptData.properties?.relativeLocation?.properties?.state || '').toUpperCase();
+            if (!explicitState && STATE_VENT_RULES[detectedState]) activeStateCode = detectedState;
           }
-        }
+        } else {
+          statusEl.innerText = "Querying NWS gridded dispersion & USGS hydrography...";
+          const [ptRes, nhdRes] = await Promise.all([
+            fetch(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`),
+            queryNighttimeDrainage(lat, lon)
+          ]);
+          drainageInfo = nhdRes;
 
-        if (hourlySamples.length === 0) {
-          throw new Error("Local NWS office does not offer Mixing Height / Transport Wind forecast at this moment.");
+          if (!ptRes.ok) throw new Error("Could not reach NWS grid point.");
+          const ptData = await ptRes.json();
+
+          const detectedState = (ptData.properties?.relativeLocation?.properties?.state || '').toUpperCase();
+          if (!explicitState && STATE_VENT_RULES[detectedState]) {
+            activeStateCode = detectedState;
+          }
+
+          const gridUrl = ptData.properties.forecastGridData;
+          const gridRes = await fetch(gridUrl);
+          if (!gridRes.ok) throw new Error("NWS gridded forecast data is currently unreachable.");
+          const gridData = await gridRes.json();
+
+          const tWindSpeedVals = gridData.properties?.transportWindSpeed?.values || [];
+          const tWindDirVals   = gridData.properties?.transportWindDirection?.values || [];
+          const mixHeightVals  = gridData.properties?.mixingHeight?.values || [];
+
+          for (let h = 0; h < durationHrs; h++) {
+            const sampleDate = new Date(windowStart.getTime() + h * 3600000);
+            const sampleMs = sampleDate.getTime();
+            const spdKmh = getValueForTime(tWindSpeedVals, sampleMs);
+            const dirDeg = getValueForTime(tWindDirVals, sampleMs);
+            const mixM   = getValueForTime(mixHeightVals, sampleMs);
+
+            if (spdKmh !== null && dirDeg !== null && mixM !== null) {
+              const spdMph = spdKmh * 0.621371;
+              const spdKt  = spdKmh * 0.539957;
+              const mixFt  = mixM * 3.28084;
+              const downwindDeg = (dirDeg + 180) % 360;
+              const timeLabel = sampleDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+              hourlySamples.push({ sampleDate, timeLabel, spdMph, spdKt, dirDeg, downwindDeg, mixFt });
+            }
+          }
+
+          if (hourlySamples.length === 0) {
+            throw new Error("Local NWS office does not offer Mixing Height / Transport Wind forecast at this moment.");
+          }
         }
 
         // Aggregate daytime transport vector & dispersion metrics
         const avgWindMph = Math.round(hourlySamples.reduce((s, x) => s + x.spdMph, 0) / hourlySamples.length);
         const avgWindKt  = hourlySamples.reduce((s, x) => s + x.spdKt, 0) / hourlySamples.length;
         const avgMixFt   = Math.round(hourlySamples.reduce((s, x) => s + x.mixFt, 0) / hourlySamples.length);
+        const maxMixFt   = Math.round(Math.max(...hourlySamples.map(x => x.mixFt)));
         const avgIncomingDir = Math.round(circularMeanDegrees(hourlySamples.map(x => x.dirDeg)));
         const avgPlumeDir    = (avgIncomingDir + 180) % 360;
 
@@ -1123,6 +1540,8 @@
           plumeDistMiles = 4.5;
           drainDistMiles = 3.0;
         }
+
+        const avgReachTimeText = formatTravelTime(plumeDistMiles, avgWindMph);
 
         // Ventilation Index & State Classification
         const ventIndex = Math.round(avgMixFt * avgWindKt);
@@ -1160,19 +1579,23 @@
         const firstH = hourlySamples[0];
         const lastH  = hourlySamples[hourlySamples.length - 1];
         const shiftSentence = (hourlySamples.length > 1 && maxShift >= 10)
-          ? `Plume initiates toward ${Math.round(firstH.downwindDeg)}° (${degToCardinal(firstH.downwindDeg)}) at ${firstH.timeLabel} (${Math.round(firstH.spdMph)} mph) and shifts to ${Math.round(lastH.downwindDeg)}° (${degToCardinal(lastH.downwindDeg)}) by ${lastH.timeLabel} (${Math.round(lastH.spdMph)} mph), a shift of ${maxShift}°. The cone expands to a ${totalConeSweep}° cumulative sweep to cover all potential downwind receptors.`
-          : `Winds remain steady across the ${durationHrs}-hour window, carrying toward ${avgPlumeDir}° (${degToCardinal(avgPlumeDir)}) at ${avgWindMph} mph. The 40° dispersion cone extends along this heading to ${plumeDistMiles} miles.`;
+          ? `Plume initiates toward ${Math.round(firstH.downwindDeg)}° (${degToCardinal(firstH.downwindDeg)}) at ${firstH.timeLabel} (${Math.round(firstH.spdMph)} mph) and shifts to ${Math.round(lastH.downwindDeg)}° (${degToCardinal(lastH.downwindDeg)}) by ${lastH.timeLabel} (${Math.round(lastH.spdMph)} mph), a shift of ${maxShift}°. The cone expands to a ${totalConeSweep}° cumulative sweep.`
+          : `Winds remain steady across the ${durationHrs}-hour window, carrying toward ${avgPlumeDir}° (${degToCardinal(avgPlumeDir)}) at ${avgWindMph} mph.`;
 
-        const summaryNarrative = `Planned ${durationHrs}-hour ignition on ${dateStr} starting at ${firstH.timeLabel}. Transport winds average ${avgWindMph} mph from ${avgIncomingDir}° (${degToCardinal(avgIncomingDir)}) with mixing heights of ${avgMixFt.toLocaleString()} ft (Ventilation: ${ventLabel}). ${shiftSentence} Nocturnal settling may carry residual smoke up to ${drainDistMiles} miles down ${drainageInfo.channelName}.`;
+        const summaryNarrative = `Planned ${durationHrs}-hour ignition on ${dateStr} starting at ${firstH.timeLabel}. Transport winds average ${avgWindMph} mph from ${avgIncomingDir}° (${degToCardinal(avgIncomingDir)}) with mixing heights averaging ${avgMixFt.toLocaleString()} ft (peaking near ${maxMixFt.toLocaleString()} ft AGL; Ventilation: ${ventLabel}). ${shiftSentence} Smoke reaches the ${plumeDistMiles}-mile screening perimeter in ${avgReachTimeText} and levels off near the mixing height cap. Nocturnal settling may carry residual smoke up to ${drainDistMiles} miles down ${drainageInfo.channelName}.`;
 
         // Update UI Values
+        const sourceTagEl = document.getElementById('summary-source-tag');
+        sourceTagEl.innerText = isSpotMode ? 'Manual NWS Spot Weather Forecast' : 'NWS Gridded Forecast';
+        sourceTagEl.className = isSpotMode ? 'source-tag spot' : 'source-tag';
+
         document.getElementById('smoke-summary-text').innerText = summaryNarrative;
         document.getElementById('val-twind').innerText = `${avgWindMph} mph @ ${avgIncomingDir}° (${degToCardinal(avgIncomingDir)})`;
         document.getElementById('val-plume-dir').innerText = maxShift >= 10
           ? `${avgPlumeDir}° (${degToCardinal(avgPlumeDir)}) ±${halfAngle - 20}°`
           : `${avgPlumeDir}° (${degToCardinal(avgPlumeDir)})`;
-        document.getElementById('val-plume-dist').innerText = `${plumeDistMiles} miles`;
-        document.getElementById('val-mix-height').innerText = `${avgMixFt.toLocaleString()} ft`;
+        document.getElementById('val-plume-dist').innerText = `${plumeDistMiles} mi (${avgReachTimeText})`;
+        document.getElementById('val-mix-height').innerText = `${avgMixFt.toLocaleString()} ft (max ${maxMixFt.toLocaleString()} ft)`;
 
         const ventEl = document.getElementById('val-vent-index');
         ventEl.innerText = `${ventLabel} (${ventIndex.toLocaleString()})`;
@@ -1185,13 +1608,17 @@
         badgeEl.innerText = confText;
         badgeEl.className = `conf-badge ${confClass}`;
 
-        statusEl.innerText = `Smoke Model Complete: Day plume may carry up to ${plumeDistMiles} mi toward ${degToCardinal(avgPlumeDir)}; Night drainage may follow ${drainageInfo.channelName}.`;
+        statusEl.innerText = `Smoke Model Complete: Plume reaches ${plumeDistMiles} mi in ${avgReachTimeText} toward ${degToCardinal(avgPlumeDir)}; Night drainage follows ${drainageInfo.channelName}.`;
 
         lastModelResult = {
           lat, lon,
+          isSpotMode,
+          sourceLabel: isSpotMode ? 'Manual NWS Spot Weather Forecast' : 'NWS Gridded Forecast',
           avgPlumeDir,
           halfAngle,
           plumeDistMiles,
+          avgReachTimeText,
+          maxMixFt,
           hourlySamples,
           drainBearing: drainageInfo.bearing,
           drainDistMiles,
@@ -1201,6 +1628,7 @@
           confText
         };
 
+        renderHourlyTrajectoryTable();
         document.getElementById('results-card').style.display = 'block';
         document.getElementById('map-card').style.display = 'block';
         document.getElementById('exportBtn').style.display = 'block';
@@ -1215,8 +1643,46 @@
       }
     }
 
+    function renderHourlyTrajectoryTable() {
+      if (!lastModelResult) return;
+      const { hourlySamples, plumeDistMiles, maxMixFt } = lastModelResult;
+      document.getElementById('th-reach-time').innerText = `Time to ${plumeDistMiles} mi Reach`;
+      document.getElementById('traj-reach-note').innerText = `Plume ceiling caps near ${maxMixFt.toLocaleString()} ft AGL`;
+
+      const tbody = document.getElementById('traj-body');
+      tbody.innerHTML = '';
+
+      hourlySamples.forEach((s, idx) => {
+        let shiftHtml = '<span style="color:#94a3b8;">—</span>';
+        if (idx > 0) {
+          const delta = signedAngleDelta(hourlySamples[idx - 1].downwindDeg, s.downwindDeg);
+          const absDelta = Math.abs(delta);
+          const sign = delta > 0 ? '+' : '';
+          if (absDelta >= 15) {
+            shiftHtml = `<span class="shift-badge">${sign}${delta}° shift</span>`;
+          } else if (absDelta > 0) {
+            shiftHtml = `<span style="color:#64748b;">${sign}${delta}°</span>`;
+          } else {
+            shiftHtml = `<span style="color:#64748b;">0°</span>`;
+          }
+        }
+
+        const reachTime = formatTravelTime(plumeDistMiles, s.spdMph);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${s.timeLabel}</strong></td>
+          <td>${Math.round(s.downwindDeg)}° (${degToCardinal(s.downwindDeg)})</td>
+          <td>${shiftHtml}</td>
+          <td>${Math.round(s.spdMph)} mph <span style="color:#64748b; font-size:11px;">(from ${degToCardinal(s.dirDeg)})</span></td>
+          <td>${Math.round(s.mixFt).toLocaleString()} ft AGL</td>
+          <td><strong>${reachTime}</strong></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
     /* =========================================================
-       6. DISPERSION MAP & SVG OVERLAY RENDERING
+       8. DISPERSION MAP & SVG OVERLAY RENDERING
        ========================================================= */
     function setBasemap(type) {
       currentBasemap = type;
@@ -1241,7 +1707,6 @@
       if (!lastModelResult) return;
       const { lat, lon, avgPlumeDir, halfAngle, plumeDistMiles, drainBearing, drainDistMiles } = lastModelResult;
 
-      // Collect all plume & drainage boundary points to auto-fit map extent
       const extentPts = [{ lat, lon }];
       for (let a = -halfAngle; a <= halfAngle; a += 10) {
         extentPts.push(destinationPoint(lat, lon, (avgPlumeDir + a + 360) % 360, plumeDistMiles));
@@ -1257,7 +1722,6 @@
       let minLon = Math.min(...lons), maxLon = Math.max(...lons);
       let minLat = Math.min(...lats), maxLat = Math.max(...lats);
 
-      // Maintain 3:2 aspect ratio (600x400) with generous padding
       const midLat = (minLat + maxLat) / 2;
       const midLon = (minLon + maxLon) / 2;
       const cosLat = Math.cos(midLat * Math.PI / 180);
@@ -1320,7 +1784,7 @@
         html += `<polygon points="${polyPts}" fill="rgba(51, 65, 85, 0.32)" stroke="#334155" stroke-width="1.5" />`;
       }
 
-      // 2. Daytime Plume Dispersion Wedge & Hourly Trajectory
+      // 2. Daytime Plume Dispersion Wedge & Hourly Trajectory Waypoints
       if (showPlume) {
         const originSvg = projectToSvg({ lat, lon }, minLon, minLat, maxLon, maxLat);
         const arcPts = [originSvg];
@@ -1330,17 +1794,25 @@
         }
         html += `<polygon points="${arcPts.join(' ')}" fill="rgba(249, 115, 22, 0.30)" stroke="#ea580c" stroke-width="1.5" />`;
 
-        // Dashed hourly trajectory line
         let trajPts = [originSvg];
+        let markersHtml = '';
         let curLat = lat, curLon = lon;
         const stepDist = plumeDistMiles / hourlySamples.length;
-        hourlySamples.forEach(s => {
+        hourlySamples.forEach((s, idx) => {
           const nextPt = destinationPoint(curLat, curLon, s.downwindDeg, stepDist);
-          trajPts.push(projectToSvg(nextPt, minLon, minLat, maxLon, maxLat));
+          const xyStr = projectToSvg(nextPt, minLon, minLat, maxLon, maxLat);
+          const [px, py] = xyStr.split(',').map(Number);
+          trajPts.push(xyStr);
+
+          markersHtml += `<circle cx="${px}" cy="${py}" r="3" fill="#9a3412" stroke="#ffffff" stroke-width="1" />`;
+          if (hourlySamples.length <= 6 || idx % 2 === 0 || idx === hourlySamples.length - 1) {
+            markersHtml += `<text x="${px + 5}" y="${py - 4}" font-family="-apple-system, sans-serif" font-size="10" font-weight="700" fill="#7c2d12" stroke="#ffffff" stroke-width="2.5" paint-order="stroke">${formatShortHour(s.sampleDate)}</text>`;
+          }
           curLat = nextPt.lat;
           curLon = nextPt.lon;
         });
         html += `<polyline points="${trajPts.join(' ')}" fill="none" stroke="#9a3412" stroke-width="2" stroke-dasharray="5,4" />`;
+        html += markersHtml;
       }
 
       // 3. Unit Boundary Polygon or Origin Pin
@@ -1364,7 +1836,7 @@
     }
 
     /* =========================================================
-       7. MAP SELECTION LISTENER (Experience Builder)
+       9. MAP SELECTION LISTENER (Experience Builder)
        ========================================================= */
     window.addEventListener('message', function(event) {
       if (!event.data) return;
@@ -1414,18 +1886,18 @@
           const centroid = calculateRingsCentroid(currentRings);
           if (centroid) {
             document.getElementById('coordInput').value = `${centroid.lat.toFixed(4)}, ${centroid.lon.toFixed(4)}`;
-            runSmokeModel();
+            if (forecastSource === 'nws') runSmokeModel();
           }
         } else if (geom && (geom.x !== undefined || geom.longitude !== undefined)) {
           const pt = normalizePoint(geom.x || geom.longitude, geom.y || geom.latitude);
           currentRings = null;
           isUploadedUnit = false;
           document.getElementById('coordInput').value = `${pt.lat.toFixed(4)}, ${pt.lon.toFixed(4)}`;
-          runSmokeModel();
+          if (forecastSource === 'nws') runSmokeModel();
         } else if (cleanUnitId) {
           currentRings = null;
           isUploadedUnit = false;
-          runSmokeModel();
+          if (forecastSource === 'nws') runSmokeModel();
         }
       } catch (e) {
         console.warn("Could not process incoming map message:", e);
@@ -1433,7 +1905,7 @@
     });
 
     /* =========================================================
-       8. PDF BRIEFING EXPORT MODAL & GENERATOR
+       10. PDF BRIEFING EXPORT MODAL & GENERATOR
        ========================================================= */
     function openExportModal() {
       if (!lastModelResult) return;
@@ -1473,12 +1945,13 @@
     function generateSmokePdf() {
       if (!lastModelResult) return;
 
-      const includeSummary  = document.getElementById('expSummary').checked;
-      const includeLegend   = document.getElementById('expLegend').checked;
-      const includeWui      = document.getElementById('expWui').checked;
-      const includeSat      = document.getElementById('expSatMap').checked;
-      const includeTopo     = document.getElementById('expTopoMap').checked;
-      const includeAirshed  = document.getElementById('expAirshedMap').checked;
+      const includeSummary   = document.getElementById('expSummary').checked;
+      const includeTrajTable = document.getElementById('expTrajTable').checked;
+      const includeLegend    = document.getElementById('expLegend').checked;
+      const includeWui       = document.getElementById('expWui').checked;
+      const includeSat       = document.getElementById('expSatMap').checked;
+      const includeTopo      = document.getElementById('expTopoMap').checked;
+      const includeAirshed   = document.getElementById('expAirshedMap').checked;
 
       closeExportModal();
 
@@ -1510,12 +1983,21 @@
           <div class="param-grid">
             <div><span class="lbl">Transport Wind</span><span class="val">${document.getElementById('val-twind').innerText}</span></div>
             <div><span class="lbl">Daytime Plume Dir</span><span class="val">${document.getElementById('val-plume-dir').innerText}</span></div>
-            <div><span class="lbl">Daytime Plume Dist</span><span class="val">${document.getElementById('val-plume-dist').innerText}</span></div>
-            <div><span class="lbl">Mixing Height</span><span class="val">${document.getElementById('val-mix-height').innerText}</span></div>
+            <div><span class="lbl">Daytime Plume Reach</span><span class="val">${document.getElementById('val-plume-dist').innerText}</span></div>
+            <div><span class="lbl">Mixing Height (Cap)</span><span class="val">${document.getElementById('val-mix-height').innerText}</span></div>
             <div><span class="lbl">Ventilation Index</span><span class="val">${document.getElementById('val-vent-index').innerText}</span></div>
             <div><span class="lbl">Night Drainage</span><span class="val">${document.getElementById('val-drain-dir').innerText} (${document.getElementById('val-drain-dist').innerText})</span></div>
             <div style="grid-column: span 2;"><span class="lbl">Model Confidence</span><span class="val">${lastModelResult.confText}</span></div>
           </div>
+        `;
+      }
+
+      let trajTableHtml = '';
+      if (includeTrajTable) {
+        const trajClone = document.getElementById('traj-table').cloneNode(true);
+        trajTableHtml = `
+          <div class="section-title">Hourly Plume Trajectory, Shifts & Reach (Cap: ${lastModelResult.maxMixFt.toLocaleString()} ft AGL)</div>
+          ${trajClone.outerHTML}
         `;
       }
 
@@ -1564,6 +2046,11 @@
           .val { font-size: 13px; font-weight: 600; color: #0f172a; margin-top: 2px; }
           .summary-p { background: #f8fafc; border: 1px solid #cbd5e1; padding: 10px 12px; border-radius: 5px; line-height: 1.5; margin-bottom: 14px; }
           
+          table.traj-table { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 14px; }
+          table.traj-table th, table.traj-table td { border: 1px solid #cbd5e1; padding: 5px 6px; text-align: center; }
+          table.traj-table th { background: #f1f5f9; color: #0f172a; font-weight: 700; }
+          .shift-badge { display: inline-block; padding: 1px 5px; border-radius: 8px; font-size: 10px; font-weight: 700; background: #fef3c7; color: #92400e; }
+
           .legend-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 5px; padding: 8px 12px; margin-bottom: 12px; display: flex; gap: 10px 16px; flex-wrap: wrap; font-size: 11px; color: #334155; font-weight: 600; }
           .legend-item { display: flex; align-items: center; gap: 5px; }
           .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px; }
@@ -1581,7 +2068,7 @@
           @media print { body { padding: 0; } }
         </style></head><body>
           <h2>${title} — Smoke Trajectory Briefing</h2>
-          <div class="meta">Coordinates: ${document.getElementById('coordInput').value} | Methodology: NWCG PMS 420-3 | Generated: ${new Date().toLocaleString()}</div>
+          <div class="meta">Coordinates: ${document.getElementById('coordInput').value} | Source: ${lastModelResult.sourceLabel} | Methodology: NWCG PMS 420-3 | Generated: ${new Date().toLocaleString()}</div>
           
           <div class="section-title">Burn Parameters</div>
           <div class="param-grid">
@@ -1592,6 +2079,7 @@
           </div>
 
           ${summarySectionHtml}
+          ${trajTableHtml}
           ${mapsHtml}
 
           <script>window.onload = function() { window.focus(); setTimeout(function() { window.print(); }, 500); };<\/script>
@@ -1600,7 +2088,7 @@
     }
 
     /* =========================================================
-       9. AUTO-RUN INITIALIZATION
+       11. AUTO-RUN INITIALIZATION
        ========================================================= */
     if (cleanUnitId || currentRings || parseSmartCoordinates(document.getElementById('coordInput').value)) {
       runSmokeModel();
