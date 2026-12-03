@@ -156,6 +156,23 @@
       cursor: not-allowed;
       background: #94a3b8;
     }
+    button.inline-btn {
+      width: auto !important;
+      margin: 0 !important;
+      padding: 7px 14px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    button.secondary-btn {
+      background: #ffffff;
+      color: #334155;
+      border: 1px solid #cbd5e1;
+    }
+    button.secondary-btn:hover {
+      background: #f8fafc;
+      border-color: #94a3b8;
+      color: #0f172a;
+    }
     button.export-btn {
       background: #198754;
       margin-top: 4px;
@@ -370,6 +387,88 @@
       height: 100%;
       pointer-events: none;
     }
+
+    /* North Arrow Badge on Map */
+    .north-badge {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1.5px solid #334155;
+      box-shadow: 0 2px 5px rgba(15, 23, 42, 0.22);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 10;
+      line-height: 1;
+    }
+    .north-badge span {
+      font-size: 9.5px;
+      font-weight: 800;
+      color: #0f172a;
+      margin-bottom: 1px;
+    }
+
+    /* Export Configuration Modal */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(15, 23, 42, 0.5);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal {
+      background: #ffffff;
+      padding: 20px;
+      border-radius: 8px;
+      max-width: 440px;
+      width: 90%;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.2);
+      text-align: left;
+    }
+    .modal h4 {
+      margin: 0 0 6px 0;
+      font-size: 16px;
+      color: #0f172a;
+    }
+    .modal-group-title {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #64748b;
+      margin: 12px 0 6px 0;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 3px;
+    }
+    .modal-option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 8px 0;
+      font-size: 13px;
+      font-weight: 400;
+      color: #334155;
+      cursor: pointer;
+    }
+    .modal-btn-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .modal-btn-row button {
+      margin: 0;
+    }
   </style>
 </head>
 <body>
@@ -496,12 +595,12 @@
       </div>
     </div>
 
-    <div class="legend-box">
+    <div id="legend-box" class="legend-box">
       <div class="legend-item"><span class="swatch" style="background:rgba(249,115,22,0.35); border:1.5px solid #ea580c;"></span>Daytime Plume Wedge</div>
       <div class="legend-item"><span class="swatch-line"></span>Hourly Trajectory</div>
       <div class="legend-item"><span class="swatch" style="background:rgba(51,65,85,0.35); border:1.5px solid #334155;"></span>Night Drainage Corridor</div>
       <div class="legend-item"><span class="swatch" style="background:rgba(6,182,212,0.25); border:1.5px solid #06b6d4;"></span>Unit Boundary</div>
-      <div class="legend-item"><span class="swatch-dot"></span>WUI Density</div>
+      <div class="legend-item"><span class="swatch-dot"></span>WUI Housing Density</div>
     </div>
 
     <div class="layer-toggles">
@@ -514,10 +613,39 @@
       <img id="map-img" class="base-img" src="" alt="Smoke Dispersion Map">
       <img id="wui-img" class="wui-overlay" src="" alt="" onerror="this.style.display='none'">
       <svg id="smoke-svg" viewBox="0 0 600 400" preserveAspectRatio="none"></svg>
+      <div class="north-badge" title="North">
+        <span>N</span>
+        <svg width="12" height="14" viewBox="0 0 12 14">
+          <polygon points="6,1 11,13 6,10 1,13" fill="#0f172a"/>
+        </svg>
+      </div>
     </div>
   </div>
 
-  <button id="exportBtn" class="export-btn" style="display:none;" onclick="exportSmokePdf()">Export PDF Briefing</button>
+  <button id="exportBtn" class="export-btn" style="display:none;" onclick="openExportModal()">Export PDF Briefing</button>
+
+  <!-- PDF Export Configuration Modal -->
+  <div id="exportModal" class="modal-overlay" onclick="closeExportModal()">
+    <div class="modal" onclick="event.stopPropagation()">
+      <h4>Export Smoke Briefing Options</h4>
+      <p style="font-size:12.5px; color:#64748b; margin:0 0 8px 0;">Choose which sections, basemaps, and overlays to include in your PDF report:</p>
+
+      <div class="modal-group-title">Report Sections & Overlays</div>
+      <label class="modal-option"><input type="checkbox" id="expSummary" checked> Dispersion Summary & Metrics</label>
+      <label class="modal-option"><input type="checkbox" id="expLegend" checked> Include Map Legend</label>
+      <label class="modal-option"><input type="checkbox" id="expWui" checked> Include WUI Housing Density Overlay on Maps</label>
+
+      <div class="modal-group-title">Maps to Include</div>
+      <label class="modal-option"><input type="checkbox" id="expSatMap" checked> Satellite Map Preview</label>
+      <label class="modal-option"><input type="checkbox" id="expTopoMap" checked> Topographic Map Preview</label>
+      <label class="modal-option"><input type="checkbox" id="expAirshedMap"> Regional Airshed Map Preview</label>
+
+      <div class="modal-btn-row">
+        <button class="inline-btn" style="background:#0078d4; color:#fff;" onclick="generateSmokePdf()">Print / Save as PDF</button>
+        <button class="inline-btn secondary-btn" onclick="closeExportModal()">Cancel</button>
+      </div>
+    </div>
+  </div>
 
   <script>
     /* =========================================================
@@ -563,7 +691,7 @@
       const yyyy = now.getFullYear();
       const mm = String(now.getMonth() + 1).padStart(2, '0');
       const dd = String(now.getDate()).padStart(2, '0');
-      document.getElementById('ignitionDate').value = `yyyy-{mm}-${dd}`;
+      document.getElementById('ignitionDate').value = `${yyyy}-${mm}-${dd}`;
     })();
 
     if (urlParams.get('coords')) {
@@ -586,6 +714,9 @@
     document.getElementById('coordInput').addEventListener('input', () => {
       currentRings = null;
       isUploadedUnit = false;
+      cleanUnitId = '';
+      activeUnitLabel = 'Custom Coordinates';
+      document.getElementById('unit-title').innerText = activeUnitLabel;
     });
 
     function handleBurnTypeChange() {
@@ -630,6 +761,29 @@
         });
       });
       return count > 0 ? { lat: sumLat / count, lon: sumLon / count } : null;
+    }
+
+    function calculateRingsAcres(rings) {
+      if (!rings || !rings.length || !rings[0] || rings[0].length < 3) return null;
+      const ring = rings[0];
+      let sumLat = 0;
+      ring.forEach(pt => { sumLat += normalizePoint(pt[0], pt[1]).lat; });
+      const refLatRad = (sumLat / ring.length) * Math.PI / 180;
+      const metersPerDegLat = 111132.92;
+      const metersPerDegLon = 111412.84 * Math.cos(refLatRad);
+
+      let areaSqM = 0;
+      for (let i = 0; i < ring.length; i++) {
+        const p1 = normalizePoint(ring[i][0], ring[i][1]);
+        const p2 = normalizePoint(ring[(i + 1) % ring.length][0], ring[(i + 1) % ring.length][1]);
+        const x1 = p1.lon * metersPerDegLon;
+        const y1 = p1.lat * metersPerDegLat;
+        const x2 = p2.lon * metersPerDegLon;
+        const y2 = p2.lat * metersPerDegLat;
+        areaSqM += (x1 * y2 - x2 * y1);
+      }
+      const acres = Math.abs(areaSqM / 2) / 4046.8564224;
+      return acres > 0.5 ? Math.max(1, Math.round(acres)) : null;
     }
 
     function parseSmartCoordinates(rawText) {
@@ -739,8 +893,13 @@
           if (rings && rings.length > 0) {
             currentRings = rings;
             isUploadedUnit = true;
+            cleanUnitId = '';
             activeUnitLabel = `${name} (Custom Upload)`;
             document.getElementById('unit-title').innerText = activeUnitLabel;
+            if (document.getElementById('burnType').value === 'broadcast') {
+              const estAcres = calculateRingsAcres(currentRings);
+              if (estAcres) document.getElementById('unitSize').value = estAcres;
+            }
             const centroid = calculateRingsCentroid(currentRings);
             if (centroid) {
               document.getElementById('coordInput').value = `${centroid.lat.toFixed(4)}, ${centroid.lon.toFixed(4)}`;
@@ -759,7 +918,7 @@
     function queryArcGISJsonp(id) {
       return new Promise((resolve, reject) => {
         const cbName = 'smoke_cb_' + Math.floor(Math.random() * 10000000);
-        const queryUrl = `FEATURESERVICEURL?where=OBJECTID%3D{id}&outFields=*&returnGeometry=true&outSR=4326&f=json&callback=${cbName}`;
+        const queryUrl = `${FEATURE_SERVICE_URL}?where=OBJECTID%3D${id}&outFields=*&returnGeometry=true&outSR=4326&f=json&callback=${cbName}`;
         window[cbName] = function(data) {
           delete window[cbName];
           if (script.parentNode) script.parentNode.removeChild(script);
@@ -781,17 +940,23 @@
       if (!data.features || data.features.length === 0) throw new Error(`Unit ID ${id} not found.`);
       const feat = data.features[0];
       const attrs = feat.attributes || {};
-      const fName = sanitizeUnitName(attrs.Name || attrs.name || attrs.NAME || attrs.unit_name || attrs.UnitName || attrs.UNIT_NAME);
-      if (fName) {
-        activeUnitLabel = fName;
-        document.getElementById('unit-title').innerText = activeUnitLabel;
-      }
-      const acres = attrs.GIS_ACRES || attrs.TREATMENT_ACRES || attrs.acres || attrs.ACRES;
-      if (acres && !isNaN(parseFloat(acres)) && document.getElementById('burnType').value === 'broadcast') {
-        document.getElementById('unitSize').value = Math.max(1, Math.round(parseFloat(acres)));
-      }
+      const fName = sanitizeUnitName(attrs.Name || attrs.name || attrs.NAME || attrs.unit_name || attrs.UnitName || attrs.UNIT_NAME || attrs.unit || attrs.Unit);
+      activeUnitLabel = fName || `Unit #${id}`;
+      document.getElementById('unit-title').innerText = activeUnitLabel;
+
       const geom = feat.geometry;
-      currentRings = geom.rings || null;
+      if (geom.rings) currentRings = geom.rings;
+
+      const acres = attrs.GIS_ACRES || attrs.TREATMENT_ACRES || attrs.acres || attrs.ACRES;
+      if (document.getElementById('burnType').value === 'broadcast') {
+        if (acres && !isNaN(parseFloat(acres)) && parseFloat(acres) > 0) {
+          document.getElementById('unitSize').value = Math.max(1, Math.round(parseFloat(acres)));
+        } else if (currentRings) {
+          const estAcres = calculateRingsAcres(currentRings);
+          if (estAcres) document.getElementById('unitSize').value = estAcres;
+        }
+      }
+
       if (geom.rings) return calculateRingsCentroid(geom.rings);
       if (geom.x !== undefined && geom.y !== undefined) return normalizePoint(geom.x, geom.y);
       throw new Error("No usable geometry found in unit record.");
@@ -803,15 +968,14 @@
     async function queryNighttimeDrainage(lat, lon) {
       try {
         const delta = 0.03; // ~2 miles search envelope
-        const bbox = `(lon-delta).toFixed(5),{(lat - delta).toFixed(5)},(lon+delta).toFixed(5),{(lat + delta).toFixed(5)}`;
-        const url = `NHDFLOWLINEURL?where=1%3D1&geometry={bbox}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=GNIS_NAME,FTYPE&returnGeometry=true&outSR=4326&resultRecordCount=15&f=json`;
+        const bbox = `${(lon - delta).toFixed(5)},${(lat - delta).toFixed(5)},${(lon + delta).toFixed(5)},${(lat + delta).toFixed(5)}`;
+        const url = `${NHD_FLOWLINE_URL}?where=1%3D1&geometry=${bbox}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=GNIS_NAME,FTYPE&returnGeometry=true&outSR=4326&resultRecordCount=15&f=json`;
         const res = await fetch(url);
         if (!res.ok) throw new Error("NHD unavailable");
         const data = await res.json();
         const features = data.features || [];
 
         if (features.length > 0) {
-          // Pick named stream/creek first if available
           const chosen = features.find(f => f.attributes?.GNIS_NAME && f.attributes.GNIS_NAME.trim() !== '') || features[0];
           const channelName = (chosen.attributes?.GNIS_NAME && chosen.attributes.GNIS_NAME.trim() !== '')
             ? chosen.attributes.GNIS_NAME.trim()
@@ -822,7 +986,6 @@
             const path = paths[0];
             const startPt = path[0];
             const endPt = path[path.length - 1];
-            // NHD flowlines are digitized from upstream to downstream
             const bearing = Math.round(calculateBearing(startPt[1], startPt[0], endPt[1], endPt[0]));
             return { bearing, channelName };
           }
@@ -844,16 +1007,16 @@
 
       try {
         let coords = null;
-        if (currentRings && currentRings.length > 0) {
-          coords = calculateRingsCentroid(currentRings);
-        }
-        if (!coords && cleanUnitId && !isUploadedUnit) {
+        if (cleanUnitId && !isUploadedUnit) {
           statusEl.innerText = "Locating unit boundary...";
           try {
             coords = await fetchUnitById(cleanUnitId);
           } catch (err) {
             console.warn("ArcGIS lookup fallback:", err);
           }
+        }
+        if (!coords && currentRings && currentRings.length > 0) {
+          coords = calculateRingsCentroid(currentRings);
         }
         if (!coords) {
           coords = parseSmartCoordinates(document.getElementById('coordInput').value);
@@ -884,7 +1047,7 @@
         const windowStart = new Date(y, m - 1, d, startHour, 0, 0);
 
         const [ptRes, drainageInfo] = await Promise.all([
-          fetch(`https://api.weather.gov/points/lat.toFixed(4),{lon.toFixed(4)}`),
+          fetch(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`),
           queryNighttimeDrainage(lat, lon)
         ]);
 
@@ -924,7 +1087,7 @@
         }
 
         if (hourlySamples.length === 0) {
-          throw new Error("No gridded transport wind or mixing height data available for the selected date/time window.");
+          throw new Error("Local NWS office does not offer Mixing Height / Transport Wind forecast at this moment.");
         }
 
         // Aggregate daytime transport vector & dispersion metrics
@@ -997,25 +1160,25 @@
         const firstH = hourlySamples[0];
         const lastH  = hourlySamples[hourlySamples.length - 1];
         const shiftSentence = (hourlySamples.length > 1 && maxShift >= 10)
-          ? `Plume initiates toward Math.round(firstH.downwindDeg)°({degToCardinal(firstH.downwindDeg)}) at firstH.timeLabel({Math.round(firstH.spdMph)} mph) and shifts to Math.round(lastH.downwindDeg)°({degToCardinal(lastH.downwindDeg)}) by lastH.timeLabel({Math.round(lastH.spdMph)} mph), a shift of ${maxShift}°. The cone expands to a ${totalConeSweep}° cumulative sweep to cover all potential downwind receptors.`
-          : `Winds remain steady across the ${durationHrs}-hour window, carrying toward avgPlumeDir°({degToCardinal(avgPlumeDir)}) at ${avgWindMph} mph. The 40° dispersion cone extends along this heading to ${plumeDistMiles} miles.`;
+          ? `Plume initiates toward ${Math.round(firstH.downwindDeg)}° (${degToCardinal(firstH.downwindDeg)}) at ${firstH.timeLabel} (${Math.round(firstH.spdMph)} mph) and shifts to ${Math.round(lastH.downwindDeg)}° (${degToCardinal(lastH.downwindDeg)}) by ${lastH.timeLabel} (${Math.round(lastH.spdMph)} mph), a shift of ${maxShift}°. The cone expands to a ${totalConeSweep}° cumulative sweep to cover all potential downwind receptors.`
+          : `Winds remain steady across the ${durationHrs}-hour window, carrying toward ${avgPlumeDir}° (${degToCardinal(avgPlumeDir)}) at ${avgWindMph} mph. The 40° dispersion cone extends along this heading to ${plumeDistMiles} miles.`;
 
-        const summaryNarrative = `Planned ${durationHrs}-hour ignition on ${dateStr} starting at ${firstH.timeLabel}. Transport winds average ${avgWindMph} mph from avgIncomingDir°({degToCardinal(avgIncomingDir)}) with mixing heights of ${avgMixFt.toLocaleString()} ft (Ventilation: ${ventLabel}). ${shiftSentence} Nocturnal settling may carry residual smoke up to ${drainDistMiles} miles down ${drainageInfo.channelName}.`;
+        const summaryNarrative = `Planned ${durationHrs}-hour ignition on ${dateStr} starting at ${firstH.timeLabel}. Transport winds average ${avgWindMph} mph from ${avgIncomingDir}° (${degToCardinal(avgIncomingDir)}) with mixing heights of ${avgMixFt.toLocaleString()} ft (Ventilation: ${ventLabel}). ${shiftSentence} Nocturnal settling may carry residual smoke up to ${drainDistMiles} miles down ${drainageInfo.channelName}.`;
 
         // Update UI Values
         document.getElementById('smoke-summary-text').innerText = summaryNarrative;
-        document.getElementById('val-twind').innerText = `${avgWindMph} mph @ avgIncomingDir°({degToCardinal(avgIncomingDir)})`;
+        document.getElementById('val-twind').innerText = `${avgWindMph} mph @ ${avgIncomingDir}° (${degToCardinal(avgIncomingDir)})`;
         document.getElementById('val-plume-dir').innerText = maxShift >= 10
-          ? `avgPlumeDir°({degToCardinal(avgPlumeDir)}) ±${halfAngle - 20}°`
-          : `avgPlumeDir°({degToCardinal(avgPlumeDir)})`;
+          ? `${avgPlumeDir}° (${degToCardinal(avgPlumeDir)}) ±${halfAngle - 20}°`
+          : `${avgPlumeDir}° (${degToCardinal(avgPlumeDir)})`;
         document.getElementById('val-plume-dist').innerText = `${plumeDistMiles} miles`;
         document.getElementById('val-mix-height').innerText = `${avgMixFt.toLocaleString()} ft`;
 
         const ventEl = document.getElementById('val-vent-index');
-        ventEl.innerText = `ventLabel({ventIndex.toLocaleString()})`;
+        ventEl.innerText = `${ventLabel} (${ventIndex.toLocaleString()})`;
         ventEl.className = `val ${ventClass}`;
 
-        document.getElementById('val-drain-dir').innerText = `drainageInfo.bearing°({degToCardinal(drainageInfo.bearing)})`;
+        document.getElementById('val-drain-dir').innerText = `${drainageInfo.bearing}° (${degToCardinal(drainageInfo.bearing)})`;
         document.getElementById('val-drain-dist').innerText = `${drainDistMiles} miles down valley`;
 
         const badgeEl = document.getElementById('conf-badge');
@@ -1034,7 +1197,7 @@
           drainDistMiles,
           channelName: drainageInfo.channelName,
           summaryNarrative,
-          ventText: `ventLabel({ventIndex.toLocaleString()})`,
+          ventText: `${ventLabel} (${ventIndex.toLocaleString()})`,
           confText
         };
 
@@ -1067,7 +1230,7 @@
       const show = document.getElementById('chkWui').checked;
       const wuiImg = document.getElementById('wui-img');
       if (show && currentBboxStr) {
-        wuiImg.src = `WUIEXPORTURL?bbox={currentBboxStr}&bboxSR=4326&imageSR=4326&size=600,400&transparent=true&f=image`;
+        wuiImg.src = `${WUI_EXPORT_URL}?bbox=${currentBboxStr}&bboxSR=4326&imageSR=4326&size=600,400&transparent=true&f=image`;
         wuiImg.style.display = 'block';
       } else {
         wuiImg.style.display = 'none';
@@ -1107,7 +1270,7 @@
       minLon = midLon - spanLon / 2;
       maxLon = midLon + spanLon / 2;
 
-      currentBboxStr = `minLon.toFixed(5),{minLat.toFixed(5)},maxLon.toFixed(5),{maxLat.toFixed(5)}`;
+      currentBboxStr = `${minLon.toFixed(5)},${minLat.toFixed(5)},${maxLon.toFixed(5)},${maxLat.toFixed(5)}`;
       refreshMapTiles();
       toggleWuiLayer();
       renderSmokeSvg();
@@ -1128,7 +1291,7 @@
     function projectToSvg(pt, minLon, minLat, maxLon, maxLat) {
       const x = (((pt.lon - minLon) / (maxLon - minLon)) * 600).toFixed(1);
       const y = ((1 - (pt.lat - minLat) / (maxLat - minLat)) * 400).toFixed(1);
-      return `x,{y}`;
+      return `${x},${y}`;
     }
 
     function renderSmokeSvg() {
@@ -1194,7 +1357,7 @@
         html += `<path d="${d}" fill="rgba(6, 182, 212, 0.25)" stroke="#06b6d4" stroke-width="2.5" />`;
       } else {
         const [cx, cy] = projectToSvg({ lat, lon }, minLon, minLat, maxLon, maxLat).split(',');
-        html += `<circle cx="cx"cy="{cy}" r="6" fill="#dc2626" stroke="#ffffff" stroke-width="2" />`;
+        html += `<circle cx="${cx}" cy="${cy}" r="6" fill="#dc2626" stroke="#ffffff" stroke-width="2" />`;
       }
 
       svg.innerHTML = html;
@@ -1214,14 +1377,22 @@
         const geom = feat.geometry || feat.rings || feat.geojson || payload.rings || payload.geojson;
         const attrs = feat.attributes || feat.properties || payload.attributes || {};
 
-        const pName = sanitizeUnitName(attrs.Name || attrs.name || attrs.NAME || attrs.unit_name || attrs.UnitName || attrs.UNIT_NAME || payload.unit || payload.name);
+        const pId = attrs.OBJECTID || attrs.objectid || attrs.id || payload.id || payload.OBJECTID;
+        cleanUnitId = pId ? String(pId).replace(/[^0-9]/g, '') : '';
+
+        const pName = sanitizeUnitName(attrs.Name || attrs.name || attrs.NAME || attrs.unit_name || attrs.UnitName || attrs.UNIT_NAME || attrs.unit || attrs.Unit || payload.unit || payload.name);
         if (pName) {
           activeUnitLabel = pName;
-          document.getElementById('unit-title').innerText = activeUnitLabel;
+        } else if (cleanUnitId) {
+          activeUnitLabel = `Unit #${cleanUnitId}`;
+        } else {
+          activeUnitLabel = 'Selected Unit';
         }
+        document.getElementById('unit-title').innerText = activeUnitLabel;
 
         const pAcres = attrs.GIS_ACRES || attrs.TREATMENT_ACRES || attrs.acres || attrs.ACRES || payload.acres;
-        if (pAcres && !isNaN(parseFloat(pAcres)) && document.getElementById('burnType').value === 'broadcast') {
+        const hasValidAcres = pAcres && !isNaN(parseFloat(pAcres)) && parseFloat(pAcres) > 0;
+        if (hasValidAcres && document.getElementById('burnType').value === 'broadcast') {
           document.getElementById('unitSize').value = Math.max(1, Math.round(parseFloat(pAcres)));
         }
 
@@ -1236,6 +1407,10 @@
         if (foundRings && foundRings.length > 0) {
           isUploadedUnit = false;
           currentRings = foundRings;
+          if (!hasValidAcres && document.getElementById('burnType').value === 'broadcast') {
+            const estAcres = calculateRingsAcres(currentRings);
+            if (estAcres) document.getElementById('unitSize').value = estAcres;
+          }
           const centroid = calculateRingsCentroid(currentRings);
           if (centroid) {
             document.getElementById('coordInput').value = `${centroid.lat.toFixed(4)}, ${centroid.lon.toFixed(4)}`;
@@ -1247,14 +1422,10 @@
           isUploadedUnit = false;
           document.getElementById('coordInput').value = `${pt.lat.toFixed(4)}, ${pt.lon.toFixed(4)}`;
           runSmokeModel();
-        } else {
-          const pId = attrs.OBJECTID || attrs.objectid || attrs.id || payload.id || payload.OBJECTID;
-          if (pId) {
-            cleanUnitId = String(pId).replace(/[^0-9]/g, '');
-            currentRings = null;
-            isUploadedUnit = false;
-            runSmokeModel();
-          }
+        } else if (cleanUnitId) {
+          currentRings = null;
+          isUploadedUnit = false;
+          runSmokeModel();
         }
       } catch (e) {
         console.warn("Could not process incoming map message:", e);
@@ -1262,10 +1433,55 @@
     });
 
     /* =========================================================
-       8. PDF BRIEFING EXPORT
+       8. PDF BRIEFING EXPORT MODAL & GENERATOR
        ========================================================= */
-    function exportSmokePdf() {
+    function openExportModal() {
       if (!lastModelResult) return;
+      document.getElementById('expWui').checked = document.getElementById('chkWui').checked;
+      document.getElementById('expSatMap').checked = (currentBasemap === 'sat');
+      document.getElementById('expTopoMap').checked = true;
+      document.getElementById('expAirshedMap').checked = (currentBasemap === 'airshed');
+      document.getElementById('exportModal').style.display = 'flex';
+    }
+
+    function closeExportModal() {
+      document.getElementById('exportModal').style.display = 'none';
+    }
+
+    function buildExportMapCardHtml(title, baseUrl, svgHtml, wuiUrl, includeWui) {
+      const wuiHtml = includeWui
+        ? `<img class="wui-overlay" src="${wuiUrl}" onerror="this.style.display='none'">`
+        : '';
+      return `
+        <div class="map-card">
+          <div class="map-card-title">${title}</div>
+          <div class="map-wrap">
+            <img class="base-img" src="${baseUrl}">
+            ${wuiHtml}
+            ${svgHtml}
+            <div class="north-badge">
+              <span>N</span>
+              <svg width="11" height="13" viewBox="0 0 12 14">
+                <polygon points="6,1 11,13 6,10 1,13" fill="#0f172a"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function generateSmokePdf() {
+      if (!lastModelResult) return;
+
+      const includeSummary  = document.getElementById('expSummary').checked;
+      const includeLegend   = document.getElementById('expLegend').checked;
+      const includeWui      = document.getElementById('expWui').checked;
+      const includeSat      = document.getElementById('expSatMap').checked;
+      const includeTopo     = document.getElementById('expTopoMap').checked;
+      const includeAirshed  = document.getElementById('expAirshedMap').checked;
+
+      closeExportModal();
+
       const printWin = window.open('', '_blank');
       if (!printWin) { alert("Please allow pop-ups to print the Smoke Briefing PDF."); return; }
 
@@ -1280,13 +1496,64 @@
       const sizeLbl = document.getElementById('unitSizeLabel').innerText;
       const sizeVal = document.getElementById('unitSize').value;
 
+      const satUrl = `https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/export?bbox=${currentBboxStr}&bboxSR=4326&imageSR=4326&size=600,400&f=image`;
       const topoUrl = `https://services.arcgisonline.com/arcgis/rest/services/World_Topo_Map/MapServer/export?bbox=${currentBboxStr}&bboxSR=4326&imageSR=4326&size=600,400&f=image`;
+      const airshedUrl = `https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Light_Gray_Base/MapServer/export?bbox=${currentBboxStr}&bboxSR=4326&imageSR=4326&size=600,400&f=image`;
+      const wuiUrl = `${WUI_EXPORT_URL}?bbox=${currentBboxStr}&bboxSR=4326&imageSR=4326&size=600,400&transparent=true&f=image`;
       const svgHtml = document.getElementById('smoke-svg').outerHTML;
+
+      let summarySectionHtml = '';
+      if (includeSummary) {
+        summarySectionHtml = `
+          <div class="section-title">Dispersion Summary & Metrics</div>
+          <div class="summary-p">${lastModelResult.summaryNarrative}</div>
+          <div class="param-grid">
+            <div><span class="lbl">Transport Wind</span><span class="val">${document.getElementById('val-twind').innerText}</span></div>
+            <div><span class="lbl">Daytime Plume Dir</span><span class="val">${document.getElementById('val-plume-dir').innerText}</span></div>
+            <div><span class="lbl">Daytime Plume Dist</span><span class="val">${document.getElementById('val-plume-dist').innerText}</span></div>
+            <div><span class="lbl">Mixing Height</span><span class="val">${document.getElementById('val-mix-height').innerText}</span></div>
+            <div><span class="lbl">Ventilation Index</span><span class="val">${document.getElementById('val-vent-index').innerText}</span></div>
+            <div><span class="lbl">Night Drainage</span><span class="val">${document.getElementById('val-drain-dir').innerText} (${document.getElementById('val-drain-dist').innerText})</span></div>
+            <div style="grid-column: span 2;"><span class="lbl">Model Confidence</span><span class="val">${lastModelResult.confText}</span></div>
+          </div>
+        `;
+      }
+
+      let legendSectionHtml = '';
+      if (includeLegend && (includeSat || includeTopo || includeAirshed)) {
+        const wuiLegendItem = includeWui
+          ? `<div class="legend-item"><span class="swatch-dot"></span>WUI Housing Density</div>`
+          : '';
+        legendSectionHtml = `
+          <div class="legend-box">
+            <div class="legend-item"><span class="swatch" style="background:rgba(249,115,22,0.35); border:1.5px solid #ea580c;"></span>Daytime Plume Wedge</div>
+            <div class="legend-item"><span class="swatch-line"></span>Hourly Trajectory</div>
+            <div class="legend-item"><span class="swatch" style="background:rgba(51,65,85,0.35); border:1.5px solid #334155;"></span>Night Drainage Corridor</div>
+            <div class="legend-item"><span class="swatch" style="background:rgba(6,182,212,0.25); border:1.5px solid #06b6d4;"></span>Unit Boundary</div>
+            ${wuiLegendItem}
+          </div>
+        `;
+      }
+
+      let mapsHtml = '';
+      const selectedMaps = [];
+      if (includeSat) selectedMaps.push({ title: 'Satellite Location & Plume Preview', url: satUrl });
+      if (includeTopo) selectedMaps.push({ title: 'Topographic Location & Plume Preview', url: topoUrl });
+      if (includeAirshed) selectedMaps.push({ title: 'Regional Airshed & Plume Preview', url: airshedUrl });
+
+      if (selectedMaps.length > 0) {
+        mapsHtml += `<div class="section-title">Smoke Dispersion Screening Maps</div>`;
+        mapsHtml += legendSectionHtml;
+        selectedMaps.forEach((m, idx) => {
+          mapsHtml += buildExportMapCardHtml(`${idx + 1}. ${m.title}`, m.url, svgHtml, wuiUrl, includeWui);
+        });
+      }
 
       printWin.document.open();
       printWin.document.write(`
         <!DOCTYPE html><html><head><title>Smoke Trajectory Briefing - ${title}</title>
         <style>
+          * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
           body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; color: #1e293b; max-width: 800px; margin: 0 auto; font-size: 13px; }
           h2 { margin: 0 0 4px 0; font-size: 20px; color: #0f172a; }
           .meta { font-size: 12px; color: #475569; margin-bottom: 14px; border-bottom: 2px solid #1e293b; padding-bottom: 6px; }
@@ -1296,9 +1563,22 @@
           .lbl { font-size: 10px; color: #64748b; text-transform: uppercase; font-weight: 700; }
           .val { font-size: 13px; font-weight: 600; color: #0f172a; margin-top: 2px; }
           .summary-p { background: #f8fafc; border: 1px solid #cbd5e1; padding: 10px 12px; border-radius: 5px; line-height: 1.5; margin-bottom: 14px; }
-          .map-wrap { position: relative; width: 100%; max-width: 600px; margin: 12px auto; }
-          .map-wrap img { width: 100%; display: block; border: 1px solid #cbd5e1; border-radius: 4px; }
+          
+          .legend-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 5px; padding: 8px 12px; margin-bottom: 12px; display: flex; gap: 10px 16px; flex-wrap: wrap; font-size: 11px; color: #334155; font-weight: 600; }
+          .legend-item { display: flex; align-items: center; gap: 5px; }
+          .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px; }
+          .swatch-line { display: inline-block; width: 16px; height: 0; border-top: 2px dashed #c2410c; }
+          .swatch-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #94a3b8; }
+
+          .map-card { page-break-inside: avoid; margin-bottom: 18px; }
+          .map-card-title { font-size: 11.5px; font-weight: 700; text-transform: uppercase; color: #334155; margin-bottom: 6px; }
+          .map-wrap { position: relative; width: 100%; max-width: 600px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 4px; overflow: hidden; }
+          .map-wrap img.base-img { width: 100%; display: block; }
+          .map-wrap img.wui-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0.45; }
           .map-wrap svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+          .north-badge { position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; border-radius: 50%; background: rgba(255, 255, 255, 0.94); border: 1.5px solid #334155; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
+          .north-badge span { font-size: 9px; font-weight: 800; color: #0f172a; margin-bottom: 1px; }
+          @media print { body { padding: 0; } }
         </style></head><body>
           <h2>${title} — Smoke Trajectory Briefing</h2>
           <div class="meta">Coordinates: ${document.getElementById('coordInput').value} | Methodology: NWCG PMS 420-3 | Generated: ${new Date().toLocaleString()}</div>
@@ -1308,24 +1588,13 @@
             <div><span class="lbl">Ignition Date</span><span class="val">${dateVal}</span></div>
             <div><span class="lbl">Start Time</span><span class="val">${startText}</span></div>
             <div><span class="lbl">Duration</span><span class="val">${durText}</span></div>
-            <div><span class="lbl">Burn Type / Size</span><span class="val">typeText({sizeVal} ${sizeLbl})</span></div>
+            <div><span class="lbl">Burn Type / Size</span><span class="val">${typeText} (${sizeVal} ${sizeLbl})</span></div>
           </div>
 
-          <div class="section-title">Dispersion Summary & Metrics</div>
-          <div class="summary-p">${lastModelResult.summaryNarrative}</div>
-          <div class="param-grid">
-            <div><span class="lbl">Transport Wind</span><span class="val">${document.getElementById('val-twind').innerText}</span></div>
-            <div><span class="lbl">Daytime Plume Dir</span><span class="val">${document.getElementById('val-plume-dir').innerText}</span></div>
-            <div><span class="lbl">Daytime Plume Dist</span><span class="val">${document.getElementById('val-plume-dist').innerText}</span></div>
-            <div><span class="lbl">Mixing Height</span><span class="val">${document.getElementById('val-mix-height').innerText}</span></div>
-            <div><span class="lbl">Ventilation Index</span><span class="val">${document.getElementById('val-vent-index').innerText}</span></div>
-            <div><span class="lbl">Night Drainage</span><span class="val">document.getElementById('val-drain-dir').innerText({document.getElementById('val-drain-dist').innerText})</span></div>
-            <div style="grid-column: span 2;"><span class="lbl">Model Confidence</span><span class="val">${lastModelResult.confText}</span></div>
-          </div>
+          ${summarySectionHtml}
+          ${mapsHtml}
 
-          <div class="section-title">Smoke Dispersion Screening Map</div>
-          <div class="map-wrap"><img src="topoUrl">{svgHtml}</div>
-          <script>window.onload = function() { window.focus(); setTimeout(function() { window.print(); }, 400); };<\/script>
+          <script>window.onload = function() { window.focus(); setTimeout(function() { window.print(); }, 500); };<\/script>
         </body></html>`);
       printWin.document.close();
     }
@@ -1339,6 +1608,3 @@
   </script>
 </body>
 </html>
-
-
-
