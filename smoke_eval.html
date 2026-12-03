@@ -825,7 +825,7 @@
     </div>
 
     <div class="model-disclaimer">
-      <strong>Disclaimer:</strong> Simplified screening model (NWCG PMS 420-3) for situational awareness only—not a substitute for an official NWS Spot Weather Forecast, state permit rules, or test fire observations.
+      <strong>Disclaimer:</strong> Screening model (NWCG PMS 420-3) for situational awareness only. Not a substitute for an official NWS Spot Weather Forecast, state permit rules, or test fire observations.
     </div>
   </div>
 
@@ -1315,13 +1315,13 @@
     function getFloridaAdiRating(adi, isDay) {
       if (isDay) {
         if (adi <= 20) return { label: 'Poor', short: 'Poor', cls: 'val-poor' };
-        if (adi <= 40) return { label: 'Poor–Fair', short: 'Poor–Fair', cls: 'val-fair' };
+        if (adi <= 40) return { label: 'Poor-Fair', short: 'Poor-Fair', cls: 'val-fair' };
         if (adi <= 60) return { label: 'Good', short: 'Good', cls: 'val-good' };
         if (adi <= 80) return { label: 'Very Good', short: 'Very Good', cls: 'val-good' };
         return { label: 'Excellent (Control Caution)', short: 'Excellent*', cls: 'val-good' };
       } else {
         if (adi <= 2) return { label: 'Poor (Night)', short: 'Poor', cls: 'val-poor' };
-        if (adi <= 4) return { label: 'Poor–Fair (Night)', short: 'Poor–Fair', cls: 'val-fair' };
+        if (adi <= 4) return { label: 'Poor-Fair (Night)', short: 'Poor-Fair', cls: 'val-fair' };
         if (adi <= 7) return { label: 'Good (Night)', short: 'Good', cls: 'val-good' };
         return { label: 'Very Good (Night)', short: 'Very Good', cls: 'val-good' };
       }
@@ -1714,7 +1714,7 @@
           confText = `Low (Directional shift > 30°)`;
           confClass = 'conf-low';
         } else if (isFL && avgMixFt <= 2200 && avgWindKt >= 18) {
-          confText = 'Moderate (Low mixing height + high transport wind — roadway shear risk)';
+          confText = 'Moderate (Low mixing height + high transport wind: roadway shear risk)';
           confClass = 'conf-mod';
         } else if (avgWindMph > 25) {
           confText = 'Moderate (High winds > 25 mph)';
@@ -1725,28 +1725,28 @@
             : `Moderate (Marginal ventilation < ${((STATE_VENT_RULES[activeStateCode]?.poorLimit || 40) * 1000).toLocaleString()} knot-ft)`;
           confClass = 'conf-mod';
         } else if (isFL && majorityDay && avgAdi > 80) {
-          confText = 'Moderate (ADI > 80 — rapid vertical mixing / control caution)';
+          confText = 'Moderate (ADI > 80: rapid vertical mixing / control caution)';
           confClass = 'conf-mod';
         } else if (maxShift >= 15) {
           confText = `Moderate (Variable wind shift ${maxShift}°)`;
           confClass = 'conf-mod';
         } else {
-          confText = 'High (Steady 9–25 mph winds, shift < 15°)';
+          confText = 'High (Steady 9-25 mph winds, shift < 15°)';
           confClass = 'conf-high';
         }
 
-        // Build Narrative Summary
+        // Concise, Objective Narrative Summary
         const firstH = hourlySamples[0];
         const lastH  = hourlySamples[hourlySamples.length - 1];
-        const shiftSentence = (hourlySamples.length > 1 && maxShift >= 10)
-          ? `Plume initiates toward ${Math.round(firstH.downwindDeg)}° (${degToCardinal(firstH.downwindDeg)}) at ${firstH.timeLabel} (${Math.round(firstH.spdMph)} mph) and shifts to ${Math.round(lastH.downwindDeg)}° (${degToCardinal(lastH.downwindDeg)}) by ${lastH.timeLabel} (${Math.round(lastH.spdMph)} mph), a shift of ${maxShift}°. The cone expands to a ${totalConeSweep}° cumulative sweep.`
-          : `Winds remain steady across the ${durationHrs}-hour window, carrying toward ${avgPlumeDir}° (${degToCardinal(avgPlumeDir)}) at ${avgWindMph} mph.`;
+        const windBehaviorSentence = (hourlySamples.length > 1 && maxShift >= 10)
+          ? `Transport winds average ${avgWindMph} mph, shifting ${maxShift}° from ${Math.round(firstH.downwindDeg)}° (${degToCardinal(firstH.downwindDeg)}) at ${firstH.timeLabel} to ${Math.round(lastH.downwindDeg)}° (${degToCardinal(lastH.downwindDeg)}) by ${lastH.timeLabel} (${totalConeSweep}° dispersion cone).`
+          : `Transport winds average ${avgWindMph} mph from ${avgIncomingDir}° (${degToCardinal(avgIncomingDir)}), carrying smoke steadily toward ${avgPlumeDir}° (${degToCardinal(avgPlumeDir)}).`;
 
         const dispSummaryPhrase = isFL
-          ? `Lavdas ADI: ${avgAdi} — ${dispLabel}`
+          ? `Lavdas ADI: ${avgAdi}, ${dispLabel}`
           : `Ventilation: ${dispLabel}`;
 
-        const summaryNarrative = `Planned ${durationHrs}-hour ignition on ${dateStr} starting at ${firstH.timeLabel}. Transport winds average ${avgWindMph} mph from ${avgIncomingDir}° (${degToCardinal(avgIncomingDir)}) with mixing heights averaging ${avgMixFt.toLocaleString()} ft (peaking near ${maxMixFt.toLocaleString()} ft AGL; ${dispSummaryPhrase}). ${shiftSentence} Smoke reaches the ${plumeDistMiles}-mile screening perimeter in ${avgReachTimeText} and levels off near the mixing height cap. Nocturnal settling may carry residual smoke up to ${drainDistMiles} miles down ${drainageInfo.channelName}.`;
+        const summaryNarrative = `${durationHrs}-hour ignition on ${dateStr} starting at ${firstH.timeLabel}. ${windBehaviorSentence} Mixing heights average ${avgMixFt.toLocaleString()} ft (max ${maxMixFt.toLocaleString()} ft AGL; ${dispSummaryPhrase}). Plume reaches the ${plumeDistMiles}-mile screening perimeter in ${avgReachTimeText}. Night drainage may carry residual smoke up to ${drainDistMiles} miles down ${drainageInfo.channelName}.`;
 
         // Update UI Values
         const sourceTagEl = document.getElementById('summary-source-tag');
@@ -1772,7 +1772,7 @@
         badgeEl.innerText = confText;
         badgeEl.className = `conf-badge ${confClass}`;
 
-        statusEl.innerText = `Smoke Model Complete: Plume reaches ${plumeDistMiles} mi in ${avgReachTimeText} toward ${degToCardinal(avgPlumeDir)}; Night drainage follows ${drainageInfo.channelName}.`;
+        statusEl.innerText = `Model complete: plume reaches ${plumeDistMiles} mi in ${avgReachTimeText} toward ${degToCardinal(avgPlumeDir)}; night drainage follows ${drainageInfo.channelName}.`;
 
         lastModelResult = {
           lat, lon,
@@ -1820,7 +1820,7 @@
       tbody.innerHTML = '';
 
       hourlySamples.forEach((s, idx) => {
-        let shiftHtml = '<span style="color:#94a3b8;">—</span>';
+        let shiftHtml = '<span style="color:#94a3b8;">-</span>';
         if (idx > 0) {
           const delta = signedAngleDelta(hourlySamples[idx - 1].downwindDeg, s.downwindDeg);
           const absDelta = Math.abs(delta);
@@ -2249,7 +2249,7 @@
           .disclaimer-footer { margin-top: 16px; padding: 7px 10px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 10.5px; color: #475569; line-height: 1.4; }
           @media print { body { padding: 0; } }
         </style></head><body>
-          <h2>${title} — Smoke Trajectory Briefing</h2>
+          <h2>${title}: Smoke Trajectory Briefing</h2>
           <div class="meta">Coordinates: ${document.getElementById('coordInput').value} | Source: ${lastModelResult.sourceLabel} | Methodology: NWCG PMS 420-3 | Generated: ${new Date().toLocaleString()}</div>
           
           <div class="section-title">Burn Parameters</div>
@@ -2265,7 +2265,7 @@
           ${mapsHtml}
 
           <div class="disclaimer-footer">
-            <strong>Disclaimer:</strong> Simplified screening model (NWCG PMS 420-3) for situational awareness only—not a substitute for an official NWS Spot Weather Forecast, state permit rules, or test fire observations.
+            <strong>Disclaimer:</strong> Screening model (NWCG PMS 420-3) for situational awareness only. Not a substitute for an official NWS Spot Weather Forecast, state permit rules, or test fire observations.
           </div>
 
           <script>window.onload = function() { window.focus(); setTimeout(function() { window.print(); }, 500); };<\/script>
