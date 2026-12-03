@@ -383,6 +383,18 @@
     .conf-mod  { background: #d97706; }
     .conf-low  { background: #dc2626; }
 
+    /* Short Model Disclaimer Note */
+    .model-disclaimer {
+      margin-top: 12px;
+      padding: 7px 10px;
+      background: #f8fafc;
+      border-left: 3px solid #94a3b8;
+      border-radius: 0 4px 4px 0;
+      font-size: 11px;
+      color: #64748b;
+      line-height: 1.4;
+    }
+
     /* Map Card */
     .map-controls-row {
       display: flex;
@@ -794,7 +806,7 @@
         <div class="val" id="val-mix-height">--</div>
       </div>
       <div class="data-item">
-        <div class="label">Ventilation Index</div>
+        <div class="label" id="lbl-vent-index">Ventilation Index</div>
         <div class="val" id="val-vent-index">--</div>
       </div>
       <div class="data-item">
@@ -810,6 +822,10 @@
     <div class="confidence-row">
       <span>Model Confidence:</span>
       <span id="conf-badge" class="conf-badge">--</span>
+    </div>
+
+    <div class="model-disclaimer">
+      <strong>Disclaimer:</strong> Simplified screening model (NWCG PMS 420-3) for situational awareness only—not a substitute for an official NWS Spot Weather Forecast, state permit rules, or test fire observations.
     </div>
   </div>
 
@@ -864,6 +880,7 @@
             <th>Shift</th>
             <th>Transport Wind</th>
             <th>Mixing Height (Cap)</th>
+            <th id="th-disp-col" style="display:none;">ADI</th>
             <th id="th-reach-time">Est. Time to Reach</th>
           </tr>
         </thead>
@@ -900,13 +917,14 @@
 
   <script>
     /* =========================================================
-       1. STATE VENTILATION THRESHOLDS & INITIALIZATION
+       1. STATE VENTILATION / ADI THRESHOLDS & INITIALIZATION
        ========================================================= */
     const STATE_VENT_RULES = {
-      CO: { name: 'Colorado', poorLimit: 40, fairLimit: 60, goodLimit: 100 },
-      MT: { name: 'Montana', poorLimit: 25, fairLimit: 45, goodLimit: 75 },
-      ID: { name: 'Idaho', poorLimit: 25, fairLimit: 45, goodLimit: 75 },
-      NV: { name: 'Nevada', poorLimit: 30, fairLimit: 60, goodLimit: 100 }
+      CO: { name: 'Colorado', mode: 'vent', poorLimit: 40, fairLimit: 60, goodLimit: 100 },
+      MT: { name: 'Montana', mode: 'vent', poorLimit: 25, fairLimit: 45, goodLimit: 75 },
+      ID: { name: 'Idaho', mode: 'vent', poorLimit: 25, fairLimit: 45, goodLimit: 75 },
+      NV: { name: 'Nevada', mode: 'vent', poorLimit: 30, fairLimit: 60, goodLimit: 100 },
+      FL: { name: 'Florida', mode: 'adi' }
     };
 
     const COMPASS_TO_DEG = {
@@ -937,6 +955,10 @@
     let currentBasemap = 'sat';
     let currentBboxStr = '';
     let lastModelResult = null;
+
+    function isFloridaAdiMode(stateCode = activeStateCode) {
+      return stateCode === 'FL';
+    }
 
     document.getElementById('unit-title').innerText = activeUnitLabel;
     if (rawAcres && !isNaN(parseFloat(rawAcres))) {
@@ -1011,7 +1033,6 @@
       const durationHrs = parseInt(document.getElementById('duration').value, 10);
       const tbody = document.getElementById('spot-hourly-body');
 
-      // Preserve existing row inputs if user changes duration
       const existing = {};
       tbody.querySelectorAll('tr').forEach(tr => {
         const hrKey = tr.dataset.hr;
@@ -1056,12 +1077,30 @@
     }
 
     /* =========================================================
-       3. GEOMETRY, COMPASS & PARSING HELPERS
+       3. GEOMETRY, LAVDAS ADI, COMPASS & PARSING HELPERS
        ========================================================= */
     function sanitizeUnitName(name) {
       if (!name) return null;
       const s = String(name).trim();
-      return (s === '' || s === '{Name}' || s.toLowerCase() === 'none' || s.toLowerCase() === 'null') ? null : s;
+      return (s === '' || s === '{Name}' || s === '{TREATMENT_NAME}' || s.toLowerCase() === 'none' || s.toLowerCase() === 'null') ? null : s;
+    }
+
+    function extractBestUnitName(attrs) {
+      if (!attrs) return null;
+      const candidates = [
+        attrs.Name, attrs.name, attrs.NAME,
+        attrs.TREATMENT_NAME, attrs.treatment_name, attrs.TreatmentName,
+        attrs.UNIT_NAME, attrs.unit_name, attrs.UnitName,
+        attrs.PROJECT_NAME, attrs.project_name,
+        attrs.SUBUNIT, attrs.subunit,
+        attrs.LOCAL_ID, attrs.local_id,
+        attrs.unit, attrs.Unit
+      ];
+      for (const c of candidates) {
+        const clean = sanitizeUnitName(c);
+        if (clean) return clean;
+      }
+      return null;
     }
 
     function normalizePoint(n1, n2) {
@@ -1212,6 +1251,82 @@
       return null;
     }
 
+    /* Solar Elevation & Lavdas (1986) Atmospheric Dispersion Index (ADI) */
+    function getSolarElevationDeg(dateObj, lat, lon) {
+      const startOfYear = new Date(Date.UTC(dateObj.getUTCFullYear(), 0, 1));
+      const dayOfYear = Math.floor((dateObj - startOfYear) / 86400000) + 1;
+      const utcHours = dateObj.getUTCHours() + (dateObj.getUTCMinutes() / 60);
+      const gamma = (2 * Math.PI / 365) * (dayOfYear - 1 + (utcHours - 12) / 24);
+
+      const eqTime = 229.18 * (0.000075 + 0.001868 * Math.cos(gamma) - 0.032077 * Math.sin(gamma)
+        - 0.014615 * Math.cos(2 * gamma) - 0.040849 * Math.sin(2 * gamma));
+      const decl = 0.006918 - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma)
+        - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma)
+        - 0.002697 * Math.cos(3 * gamma) + 0.00148 * Math.sin(3 * gamma);
+
+      const trueSolarMin = (utcHours * 60 + eqTime + 4 * lon + 1440) % 1440;
+      const hourAngleDeg = (trueSolarMin / 4) < 0 ? (trueSolarMin / 4) + 180 : (trueSolarMin / 4) - 180;
+      const haRad = hourAngleDeg * Math.PI / 180;
+      const latRad = lat * Math.PI / 180;
+
+      const cosZenith = Math.sin(latRad) * Math.sin(decl) + Math.cos(latRad) * Math.cos(decl) * Math.cos(haRad);
+      const zenithRad = Math.acos(Math.max(-1, Math.min(1, cosZenith)));
+      return 90 - (zenithRad * 180 / Math.PI);
+    }
+
+    function computeLavdasAdi(mHeightMeters, tWindKmh, surfaceWindKmh, skyCoverPct, solarElevDeg) {
+      if (mHeightMeters === null || tWindKmh === null) return null;
+
+      const mixM = Math.max(50, mHeightMeters);
+      const uMs = Math.max(0.5, tWindKmh / 3.6);
+      const sfcMs = Math.max(0, (surfaceWindKmh !== null ? surfaceWindKmh : tWindKmh * 0.7) / 3.6);
+      const cloud = (skyCoverPct !== null && !isNaN(skyCoverPct)) ? skyCoverPct : 30;
+      const isDay = solarElevDeg > 0;
+
+      let stab = 4; // Neutral D
+      if (isDay) {
+        let insolation = 2;
+        if (solarElevDeg > 60) insolation = 3;
+        else if (solarElevDeg <= 35) insolation = 1;
+        if (cloud >= 80) insolation = Math.max(1, insolation - 2);
+        else if (cloud >= 50) insolation = Math.max(1, insolation - 1);
+
+        if (sfcMs < 2) stab = insolation === 3 ? 1 : (insolation === 2 ? 1.5 : 2);
+        else if (sfcMs < 3) stab = insolation === 3 ? 1.5 : (insolation === 2 ? 2 : 3);
+        else if (sfcMs < 5) stab = insolation === 3 ? 2 : (insolation === 2 ? 2.5 : 3);
+        else if (sfcMs < 6) stab = insolation === 3 ? 3 : 4;
+        else stab = 4;
+      } else {
+        if (cloud >= 50) {
+          stab = sfcMs < 3 ? 5 : 4;
+        } else {
+          if (sfcMs < 2) stab = 6;
+          else if (sfcMs < 3) stab = 5.5;
+          else if (sfcMs < 5) stab = 5;
+          else stab = 4;
+        }
+      }
+
+      const stabilityFactor = Math.pow(4 / stab, 1.35);
+      const rawAdi = (Math.pow(mixM, 0.85) * Math.pow(uMs, 0.75) * stabilityFactor) / 14.5;
+      return Math.max(1, Math.round(rawAdi));
+    }
+
+    function getFloridaAdiRating(adi, isDay) {
+      if (isDay) {
+        if (adi <= 20) return { label: 'Poor', short: 'Poor', cls: 'val-poor' };
+        if (adi <= 40) return { label: 'Poor–Fair', short: 'Poor–Fair', cls: 'val-fair' };
+        if (adi <= 60) return { label: 'Good', short: 'Good', cls: 'val-good' };
+        if (adi <= 80) return { label: 'Very Good', short: 'Very Good', cls: 'val-good' };
+        return { label: 'Excellent (Control Caution)', short: 'Excellent*', cls: 'val-good' };
+      } else {
+        if (adi <= 2) return { label: 'Poor (Night)', short: 'Poor', cls: 'val-poor' };
+        if (adi <= 4) return { label: 'Poor–Fair (Night)', short: 'Poor–Fair', cls: 'val-fair' };
+        if (adi <= 7) return { label: 'Good (Night)', short: 'Good', cls: 'val-good' };
+        return { label: 'Very Good (Night)', short: 'Very Good', cls: 'val-good' };
+      }
+    }
+
     /* =========================================================
        4. FILE UPLOAD & ARCGIS UNIT LOOKUP
        ========================================================= */
@@ -1230,11 +1345,11 @@
             if (parsed.type === 'FeatureCollection' && parsed.features?.length > 0) {
               geom = parsed.features[0].geometry;
               const props = parsed.features[0].properties || {};
-              name = props.name || props.Name || name;
+              name = extractBestUnitName(props) || name;
             } else if (parsed.type === 'Feature') {
               geom = parsed.geometry;
               const props = parsed.properties || {};
-              name = props.name || props.Name || name;
+              name = extractBestUnitName(props) || name;
             }
             if (geom.type === 'Polygon') rings = geom.coordinates;
             else if (geom.type === 'MultiPolygon') rings = geom.coordinates[0];
@@ -1290,7 +1405,7 @@
       if (!data.features || data.features.length === 0) throw new Error(`Unit ID ${id} not found.`);
       const feat = data.features[0];
       const attrs = feat.attributes || {};
-      const fName = sanitizeUnitName(attrs.Name || attrs.name || attrs.NAME || attrs.unit_name || attrs.UnitName || attrs.UNIT_NAME || attrs.unit || attrs.Unit);
+      const fName = extractBestUnitName(attrs);
       activeUnitLabel = fName || `Unit #${id}`;
       document.getElementById('unit-title').innerText = activeUnitLabel;
 
@@ -1396,7 +1511,7 @@
     }
 
     /* =========================================================
-       7. SMOKE TRAJECTORY MODEL ENGINE (NWCG PMS 420-3)
+       7. SMOKE TRAJECTORY MODEL ENGINE (NWCG PMS 420-3 + FL ADI)
        ========================================================= */
     async function runSmokeModel() {
       const btn = document.getElementById('runModelBtn');
@@ -1459,6 +1574,11 @@
             const detectedState = (ptData.properties?.relativeLocation?.properties?.state || '').toUpperCase();
             if (!explicitState && STATE_VENT_RULES[detectedState]) activeStateCode = detectedState;
           }
+          hourlySamples.forEach(s => {
+            const solarElevDeg = getSolarElevationDeg(s.sampleDate, lat, lon);
+            s.isDaytime = solarElevDeg > 0;
+            s.adiVal = computeLavdasAdi(s.mixFt / 3.28084, s.spdMph / 0.621371, null, 30, solarElevDeg);
+          });
         } else {
           statusEl.innerText = "Querying NWS gridded dispersion & USGS hydrography...";
           const [ptRes, nhdRes] = await Promise.all([
@@ -1483,6 +1603,9 @@
           const tWindSpeedVals = gridData.properties?.transportWindSpeed?.values || [];
           const tWindDirVals   = gridData.properties?.transportWindDirection?.values || [];
           const mixHeightVals  = gridData.properties?.mixingHeight?.values || [];
+          const dispersionVals = gridData.properties?.dispersionIndex?.values || gridData.properties?.atmosphericDispersionIndex?.values || [];
+          const skyCoverVals   = gridData.properties?.skyCover?.values || [];
+          const sfcWindVals    = gridData.properties?.windSpeed?.values || [];
 
           for (let h = 0; h < durationHrs; h++) {
             const sampleDate = new Date(windowStart.getTime() + h * 3600000);
@@ -1490,6 +1613,9 @@
             const spdKmh = getValueForTime(tWindSpeedVals, sampleMs);
             const dirDeg = getValueForTime(tWindDirVals, sampleMs);
             const mixM   = getValueForTime(mixHeightVals, sampleMs);
+            const skyCov = getValueForTime(skyCoverVals, sampleMs);
+            const sfcKmh = getValueForTime(sfcWindVals, sampleMs);
+            const directNwsAdi = getValueForTime(dispersionVals, sampleMs);
 
             if (spdKmh !== null && dirDeg !== null && mixM !== null) {
               const spdMph = spdKmh * 0.621371;
@@ -1497,7 +1623,14 @@
               const mixFt  = mixM * 3.28084;
               const downwindDeg = (dirDeg + 180) % 360;
               const timeLabel = sampleDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-              hourlySamples.push({ sampleDate, timeLabel, spdMph, spdKt, dirDeg, downwindDeg, mixFt });
+
+              const solarElevDeg = getSolarElevationDeg(sampleDate, lat, lon);
+              const isDaytime = solarElevDeg > 0;
+              const adiVal = (directNwsAdi !== null && !isNaN(directNwsAdi))
+                ? Math.round(directNwsAdi)
+                : computeLavdasAdi(mixM, spdKmh, sfcKmh, skyCov, solarElevDeg);
+
+              hourlySamples.push({ sampleDate, timeLabel, spdMph, spdKt, dirDeg, downwindDeg, mixFt, adiVal, isDaytime });
             }
           }
 
@@ -1543,14 +1676,33 @@
 
         const avgReachTimeText = formatTravelTime(plumeDistMiles, avgWindMph);
 
-        // Ventilation Index & State Classification
+        // Dispersion Classification (Florida Lavdas ADI vs. Western Ventilation Index)
+        const isFL = isFloridaAdiMode();
         const ventIndex = Math.round(avgMixFt * avgWindKt);
-        const rules = STATE_VENT_RULES[activeStateCode] || STATE_VENT_RULES.CO;
-        let ventLabel = 'Excellent';
-        let ventClass = 'val-good';
-        if (ventIndex < rules.poorLimit * 1000) { ventLabel = 'Poor'; ventClass = 'val-poor'; }
-        else if (ventIndex < rules.fairLimit * 1000) { ventLabel = 'Fair'; ventClass = 'val-fair'; }
-        else if (ventIndex < rules.goodLimit * 1000) { ventLabel = 'Good'; ventClass = 'val-good'; }
+        const avgAdi = Math.round(hourlySamples.reduce((s, x) => s + (x.adiVal || 0), 0) / hourlySamples.length);
+        const majorityDay = hourlySamples.filter(x => x.isDaytime).length >= (hourlySamples.length / 2);
+
+        let dispLabel = '';
+        let dispValueDisplay = '';
+        let dispClass = 'val-good';
+        let isPoorDisp = false;
+
+        if (isFL) {
+          const rating = getFloridaAdiRating(avgAdi, majorityDay);
+          dispLabel = rating.label;
+          dispClass = rating.cls;
+          dispValueDisplay = `${dispLabel} (ADI ${avgAdi})`;
+          isPoorDisp = majorityDay ? (avgAdi <= 20) : (avgAdi <= 2);
+          document.getElementById('lbl-vent-index').innerText = 'Dispersion Index (ADI)';
+        } else {
+          const rules = STATE_VENT_RULES[activeStateCode] || STATE_VENT_RULES.CO;
+          dispLabel = 'Excellent';
+          if (ventIndex < rules.poorLimit * 1000) { dispLabel = 'Poor'; dispClass = 'val-poor'; isPoorDisp = true; }
+          else if (ventIndex < rules.fairLimit * 1000) { dispLabel = 'Fair'; dispClass = 'val-fair'; }
+          else if (ventIndex < rules.goodLimit * 1000) { dispLabel = 'Good'; dispClass = 'val-good'; }
+          dispValueDisplay = `${dispLabel} (${ventIndex.toLocaleString()})`;
+          document.getElementById('lbl-vent-index').innerText = 'Ventilation Index';
+        }
 
         // Model Confidence Classification
         let confText = '';
@@ -1561,11 +1713,19 @@
         } else if (maxShift > 30) {
           confText = `Low (Directional shift > 30°)`;
           confClass = 'conf-low';
+        } else if (isFL && avgMixFt <= 2200 && avgWindKt >= 18) {
+          confText = 'Moderate (Low mixing height + high transport wind — roadway shear risk)';
+          confClass = 'conf-mod';
         } else if (avgWindMph > 25) {
           confText = 'Moderate (High winds > 25 mph)';
           confClass = 'conf-mod';
-        } else if (ventIndex < rules.poorLimit * 1000) {
-          confText = `Moderate (Marginal ventilation < ${(rules.poorLimit * 1000).toLocaleString()} knot-ft)`;
+        } else if (isPoorDisp) {
+          confText = isFL
+            ? `Moderate (Poor dispersion: ADI ${avgAdi})`
+            : `Moderate (Marginal ventilation < ${((STATE_VENT_RULES[activeStateCode]?.poorLimit || 40) * 1000).toLocaleString()} knot-ft)`;
+          confClass = 'conf-mod';
+        } else if (isFL && majorityDay && avgAdi > 80) {
+          confText = 'Moderate (ADI > 80 — rapid vertical mixing / control caution)';
           confClass = 'conf-mod';
         } else if (maxShift >= 15) {
           confText = `Moderate (Variable wind shift ${maxShift}°)`;
@@ -1582,7 +1742,11 @@
           ? `Plume initiates toward ${Math.round(firstH.downwindDeg)}° (${degToCardinal(firstH.downwindDeg)}) at ${firstH.timeLabel} (${Math.round(firstH.spdMph)} mph) and shifts to ${Math.round(lastH.downwindDeg)}° (${degToCardinal(lastH.downwindDeg)}) by ${lastH.timeLabel} (${Math.round(lastH.spdMph)} mph), a shift of ${maxShift}°. The cone expands to a ${totalConeSweep}° cumulative sweep.`
           : `Winds remain steady across the ${durationHrs}-hour window, carrying toward ${avgPlumeDir}° (${degToCardinal(avgPlumeDir)}) at ${avgWindMph} mph.`;
 
-        const summaryNarrative = `Planned ${durationHrs}-hour ignition on ${dateStr} starting at ${firstH.timeLabel}. Transport winds average ${avgWindMph} mph from ${avgIncomingDir}° (${degToCardinal(avgIncomingDir)}) with mixing heights averaging ${avgMixFt.toLocaleString()} ft (peaking near ${maxMixFt.toLocaleString()} ft AGL; Ventilation: ${ventLabel}). ${shiftSentence} Smoke reaches the ${plumeDistMiles}-mile screening perimeter in ${avgReachTimeText} and levels off near the mixing height cap. Nocturnal settling may carry residual smoke up to ${drainDistMiles} miles down ${drainageInfo.channelName}.`;
+        const dispSummaryPhrase = isFL
+          ? `Lavdas ADI: ${avgAdi} — ${dispLabel}`
+          : `Ventilation: ${dispLabel}`;
+
+        const summaryNarrative = `Planned ${durationHrs}-hour ignition on ${dateStr} starting at ${firstH.timeLabel}. Transport winds average ${avgWindMph} mph from ${avgIncomingDir}° (${degToCardinal(avgIncomingDir)}) with mixing heights averaging ${avgMixFt.toLocaleString()} ft (peaking near ${maxMixFt.toLocaleString()} ft AGL; ${dispSummaryPhrase}). ${shiftSentence} Smoke reaches the ${plumeDistMiles}-mile screening perimeter in ${avgReachTimeText} and levels off near the mixing height cap. Nocturnal settling may carry residual smoke up to ${drainDistMiles} miles down ${drainageInfo.channelName}.`;
 
         // Update UI Values
         const sourceTagEl = document.getElementById('summary-source-tag');
@@ -1598,8 +1762,8 @@
         document.getElementById('val-mix-height').innerText = `${avgMixFt.toLocaleString()} ft (max ${maxMixFt.toLocaleString()} ft)`;
 
         const ventEl = document.getElementById('val-vent-index');
-        ventEl.innerText = `${ventLabel} (${ventIndex.toLocaleString()})`;
-        ventEl.className = `val ${ventClass}`;
+        ventEl.innerText = dispValueDisplay;
+        ventEl.className = `val ${dispClass}`;
 
         document.getElementById('val-drain-dir').innerText = `${drainageInfo.bearing}° (${degToCardinal(drainageInfo.bearing)})`;
         document.getElementById('val-drain-dist').innerText = `${drainDistMiles} miles down valley`;
@@ -1612,6 +1776,7 @@
 
         lastModelResult = {
           lat, lon,
+          isFL,
           isSpotMode,
           sourceLabel: isSpotMode ? 'Manual NWS Spot Weather Forecast' : 'NWS Gridded Forecast',
           avgPlumeDir,
@@ -1624,7 +1789,8 @@
           drainDistMiles,
           channelName: drainageInfo.channelName,
           summaryNarrative,
-          ventText: `${ventLabel} (${ventIndex.toLocaleString()})`,
+          dispMetricLabel: isFL ? 'Dispersion Index (ADI)' : 'Ventilation Index',
+          ventText: dispValueDisplay,
           confText
         };
 
@@ -1645,7 +1811,8 @@
 
     function renderHourlyTrajectoryTable() {
       if (!lastModelResult) return;
-      const { hourlySamples, plumeDistMiles, maxMixFt } = lastModelResult;
+      const { hourlySamples, plumeDistMiles, maxMixFt, isFL } = lastModelResult;
+      document.getElementById('th-disp-col').style.display = isFL ? 'table-cell' : 'none';
       document.getElementById('th-reach-time').innerText = `Time to ${plumeDistMiles} mi Reach`;
       document.getElementById('traj-reach-note').innerText = `Plume ceiling caps near ${maxMixFt.toLocaleString()} ft AGL`;
 
@@ -1667,6 +1834,16 @@
           }
         }
 
+        let adiCellHtml = '';
+        if (isFL) {
+          if (s.adiVal !== null && !isNaN(s.adiVal)) {
+            const r = getFloridaAdiRating(s.adiVal, s.isDaytime);
+            adiCellHtml = `<td class="${r.cls}"><strong>${s.adiVal}</strong> <span style="font-size:10.5px;">(${r.short})</span></td>`;
+          } else {
+            adiCellHtml = `<td>N/A</td>`;
+          }
+        }
+
         const reachTime = formatTravelTime(plumeDistMiles, s.spdMph);
         const tr = document.createElement('tr');
         tr.innerHTML = `
@@ -1675,6 +1852,7 @@
           <td>${shiftHtml}</td>
           <td>${Math.round(s.spdMph)} mph <span style="color:#64748b; font-size:11px;">(from ${degToCardinal(s.dirDeg)})</span></td>
           <td>${Math.round(s.mixFt).toLocaleString()} ft AGL</td>
+          ${adiCellHtml}
           <td><strong>${reachTime}</strong></td>
         `;
         tbody.appendChild(tr);
@@ -1852,7 +2030,7 @@
         const pId = attrs.OBJECTID || attrs.objectid || attrs.id || payload.id || payload.OBJECTID;
         cleanUnitId = pId ? String(pId).replace(/[^0-9]/g, '') : '';
 
-        const pName = sanitizeUnitName(attrs.Name || attrs.name || attrs.NAME || attrs.unit_name || attrs.UnitName || attrs.UNIT_NAME || attrs.unit || attrs.Unit || payload.unit || payload.name);
+        const pName = extractBestUnitName(attrs) || sanitizeUnitName(payload.unit || payload.name);
         if (pName) {
           activeUnitLabel = pName;
         } else if (cleanUnitId) {
@@ -1985,7 +2163,7 @@
             <div><span class="lbl">Daytime Plume Dir</span><span class="val">${document.getElementById('val-plume-dir').innerText}</span></div>
             <div><span class="lbl">Daytime Plume Reach</span><span class="val">${document.getElementById('val-plume-dist').innerText}</span></div>
             <div><span class="lbl">Mixing Height (Cap)</span><span class="val">${document.getElementById('val-mix-height').innerText}</span></div>
-            <div><span class="lbl">Ventilation Index</span><span class="val">${document.getElementById('val-vent-index').innerText}</span></div>
+            <div><span class="lbl">${lastModelResult.dispMetricLabel}</span><span class="val">${document.getElementById('val-vent-index').innerText}</span></div>
             <div><span class="lbl">Night Drainage</span><span class="val">${document.getElementById('val-drain-dir').innerText} (${document.getElementById('val-drain-dist').innerText})</span></div>
             <div style="grid-column: span 2;"><span class="lbl">Model Confidence</span><span class="val">${lastModelResult.confText}</span></div>
           </div>
@@ -2049,6 +2227,9 @@
           table.traj-table { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 14px; }
           table.traj-table th, table.traj-table td { border: 1px solid #cbd5e1; padding: 5px 6px; text-align: center; }
           table.traj-table th { background: #f1f5f9; color: #0f172a; font-weight: 700; }
+          .val-poor { color: #b91c1c !important; }
+          .val-fair { color: #b45309 !important; }
+          .val-good { color: #15803d !important; }
           .shift-badge { display: inline-block; padding: 1px 5px; border-radius: 8px; font-size: 10px; font-weight: 700; background: #fef3c7; color: #92400e; }
 
           .legend-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 5px; padding: 8px 12px; margin-bottom: 12px; display: flex; gap: 10px 16px; flex-wrap: wrap; font-size: 11px; color: #334155; font-weight: 600; }
@@ -2065,6 +2246,7 @@
           .map-wrap svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
           .north-badge { position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; border-radius: 50%; background: rgba(255, 255, 255, 0.94); border: 1.5px solid #334155; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
           .north-badge span { font-size: 9px; font-weight: 800; color: #0f172a; margin-bottom: 1px; }
+          .disclaimer-footer { margin-top: 16px; padding: 7px 10px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 10.5px; color: #475569; line-height: 1.4; }
           @media print { body { padding: 0; } }
         </style></head><body>
           <h2>${title} — Smoke Trajectory Briefing</h2>
@@ -2081,6 +2263,10 @@
           ${summarySectionHtml}
           ${trajTableHtml}
           ${mapsHtml}
+
+          <div class="disclaimer-footer">
+            <strong>Disclaimer:</strong> Simplified screening model (NWCG PMS 420-3) for situational awareness only—not a substitute for an official NWS Spot Weather Forecast, state permit rules, or test fire observations.
+          </div>
 
           <script>window.onload = function() { window.focus(); setTimeout(function() { window.print(); }, 500); };<\/script>
         </body></html>`);
