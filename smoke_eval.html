@@ -891,6 +891,16 @@
 
   <button id="exportBtn" class="export-btn" style="display:none;" onclick="openExportModal()">Export PDF Briefing</button>
 
+  <!-- 4. AGENCY FOOTER & DISCLAIMER -->
+  <div class="card" style="padding:12px 16px; margin-bottom:0; background:#f8fafc; font-size:11.5px; color:#475569; line-height:1.4;">
+    Tool created for situational awareness only by the
+    <a href="https://dfpc.colorado.gov/sections/wildland-fire-management" target="_blank" rel="noopener noreferrer" style="color:#0078d4; font-weight:600; text-decoration:none;">
+      Colorado Division of Fire Prevention and Control (DFPC) - Intelligence Unit
+    </a>.
+    For questions, contact Eloise Morgan-Armour
+    (<a href="mailto:eloise.armour@state.co.us" style="color:#0078d4; text-decoration:none;">eloise.armour@state.co.us</a>).
+  </div>
+
   <!-- PDF Export Configuration Modal -->
   <div id="exportModal" class="modal-overlay" onclick="closeExportModal()">
     <div class="modal" onclick="event.stopPropagation()">
@@ -920,7 +930,7 @@
        1. STATE VENTILATION / ADI THRESHOLDS & INITIALIZATION
        ========================================================= */
     const STATE_VENT_RULES = {
-      CO: { name: 'Colorado', mode: 'vent', poorLimit: 40, fairLimit: 60, goodLimit: 100 },
+      CO: { name: 'Colorado', mode: 'vent', poorLimit: 20, marginalLimit: 40, fairLabel: 'Marginal', goodLabel: 'Good or better', noExcellent: true },
       MT: { name: 'Montana', mode: 'vent', poorLimit: 25, fairLimit: 45, goodLimit: 75 },
       ID: { name: 'Idaho', mode: 'vent', poorLimit: 25, fairLimit: 45, goodLimit: 75 },
       NV: { name: 'Nevada', mode: 'vent', poorLimit: 30, fairLimit: 60, goodLimit: 100 },
@@ -1685,21 +1695,36 @@
         let dispLabel = '';
         let dispValueDisplay = '';
         let dispClass = 'val-good';
-        let isPoorDisp = false;
+        let isMarginalOrPoorVent = false;
 
         if (isFL) {
           const rating = getFloridaAdiRating(avgAdi, majorityDay);
           dispLabel = rating.label;
           dispClass = rating.cls;
           dispValueDisplay = `${dispLabel} (ADI ${avgAdi})`;
-          isPoorDisp = majorityDay ? (avgAdi <= 20) : (avgAdi <= 2);
+          isMarginalOrPoorVent = majorityDay ? (avgAdi <= 20) : (avgAdi <= 2);
           document.getElementById('lbl-vent-index').innerText = 'Dispersion Index (ADI)';
         } else {
           const rules = STATE_VENT_RULES[activeStateCode] || STATE_VENT_RULES.CO;
-          dispLabel = 'Excellent';
-          if (ventIndex < rules.poorLimit * 1000) { dispLabel = 'Poor'; dispClass = 'val-poor'; isPoorDisp = true; }
-          else if (ventIndex < rules.fairLimit * 1000) { dispLabel = 'Fair'; dispClass = 'val-fair'; }
-          else if (ventIndex < rules.goodLimit * 1000) { dispLabel = 'Good'; dispClass = 'val-good'; }
+          if (rules.noExcellent) {
+            if (ventIndex < rules.poorLimit * 1000) {
+              dispLabel = 'Poor';
+              dispClass = 'val-poor';
+              isMarginalOrPoorVent = true;
+            } else if (ventIndex < rules.marginalLimit * 1000) {
+              dispLabel = rules.fairLabel || 'Marginal';
+              dispClass = 'val-fair';
+              isMarginalOrPoorVent = true;
+            } else {
+              dispLabel = rules.goodLabel || 'Good or better';
+              dispClass = 'val-good';
+            }
+          } else {
+            dispLabel = 'Excellent';
+            if (ventIndex < rules.poorLimit * 1000) { dispLabel = 'Poor'; dispClass = 'val-poor'; isMarginalOrPoorVent = true; }
+            else if (ventIndex < rules.fairLimit * 1000) { dispLabel = 'Fair'; dispClass = 'val-fair'; }
+            else if (ventIndex < rules.goodLimit * 1000) { dispLabel = 'Good'; dispClass = 'val-good'; }
+          }
           dispValueDisplay = `${dispLabel} (${ventIndex.toLocaleString()})`;
           document.getElementById('lbl-vent-index').innerText = 'Ventilation Index';
         }
@@ -1719,10 +1744,12 @@
         } else if (avgWindMph > 25) {
           confText = 'Moderate (High winds > 25 mph)';
           confClass = 'conf-mod';
-        } else if (isPoorDisp) {
+        } else if (isMarginalOrPoorVent) {
+          const rules = STATE_VENT_RULES[activeStateCode] || STATE_VENT_RULES.CO;
+          const cutoffK = rules.noExcellent ? rules.marginalLimit : (rules.poorLimit || 40);
           confText = isFL
             ? `Moderate (Poor dispersion: ADI ${avgAdi})`
-            : `Moderate (Marginal ventilation < ${((STATE_VENT_RULES[activeStateCode]?.poorLimit || 40) * 1000).toLocaleString()} knot-ft)`;
+            : `Moderate (Marginal ventilation < ${(cutoffK * 1000).toLocaleString()} knot-ft)`;
           confClass = 'conf-mod';
         } else if (isFL && majorityDay && avgAdi > 80) {
           confText = 'Moderate (ADI > 80: rapid vertical mixing / control caution)';
@@ -2265,7 +2292,8 @@
           ${mapsHtml}
 
           <div class="disclaimer-footer">
-            <strong>Disclaimer:</strong> Screening model (NWCG PMS 420-3) for situational awareness only. Not a substitute for an official NWS Spot Weather Forecast, state permit rules, or test fire observations.
+            <strong>Disclaimer:</strong> Screening model (NWCG PMS 420-3) for situational awareness only. Not a substitute for an official NWS Spot Weather Forecast, state permit rules, or test fire observations.<br>
+            Tool created for situational awareness only by the Colorado Division of Fire Prevention and Control (DFPC) - Intelligence Unit (https://dfpc.colorado.gov/sections/wildland-fire-management). For questions, contact Eloise Morgan-Armour (eloise.armour@state.co.us).
           </div>
 
           <script>window.onload = function() { window.focus(); setTimeout(function() { window.print(); }, 500); };<\/script>
